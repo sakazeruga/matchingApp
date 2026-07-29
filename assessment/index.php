@@ -23,6 +23,7 @@ $stmt = $pdo->prepare(
 );
 $stmt->execute([':id' => $applicant_id]);
 $done_types = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'assessment_type');
+$both_done = in_array('love_score', $done_types, true) && in_array('cute_score', $done_types, true);
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -75,6 +76,20 @@ $done_types = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'assessment_type')
             border-radius: 10px; margin-left: .3rem; vertical-align: middle;
         }
         .note { font-size: .78rem; color: #aaa; text-align: center; margin-top: 1rem; }
+        .complete-banner {
+            background: linear-gradient(135deg,#27ae60,#2ecc71);
+            color: #fff; border-radius: 12px; padding: 1.5rem;
+            text-align: center; margin-bottom: 1.5rem;
+        }
+        .complete-banner h2 { font-size: 1.1rem; margin-bottom: .4rem; }
+        .complete-banner p { font-size: .85rem; opacity: .9; margin-bottom: 1rem; }
+        .btn-ai {
+            display: inline-block; background: #fff; color: #27ae60;
+            font-weight: bold; padding: .7rem 2rem; border-radius: 8px;
+            text-decoration: none; font-size: .95rem; transition: opacity .15s;
+        }
+        .btn-ai:hover { opacity: .85; }
+        .type-card.done { opacity: .6; pointer-events: none; }
     </style>
 </head>
 <body>
@@ -92,8 +107,17 @@ $done_types = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'assessment_type')
         <li><span class="step-num">3</span>スコアは本登録審査に使用されます</li>
     </ul>
 
+    <?php if ($both_done): ?>
+    <div class="complete-banner">
+        <h2>アセスメント完了</h2>
+        <p>両方のアセスメントが完了しました。<br>雨雲はれるとの対話に進んでください。</p>
+        <a class="btn-ai" href="ai_chat.php?id=<?= (int)$applicant_id ?>">雨雲はれると話す →</a>
+    </div>
+    <?php endif; ?>
+
     <div class="type-grid">
-        <a class="type-card" href="step.php?id=<?= (int)$applicant_id ?>&type=love_score">
+        <a class="type-card<?= in_array('love_score', $done_types, true) ? ' done' : '' ?>"
+           href="step.php?id=<?= (int)$applicant_id ?>&type=love_score">
             <div class="icon">💡</div>
             <div class="name">
                 恋愛偏差値
@@ -104,7 +128,8 @@ $done_types = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'assessment_type')
             <div class="desc">感情の成熟度・自立性・誠実さなど9項目</div>
             <div class="count">約28問（カテゴリごとに抜き打ち出題）</div>
         </a>
-        <a class="type-card" href="step.php?id=<?= (int)$applicant_id ?>&type=cute_score">
+        <a class="type-card<?= in_array('cute_score', $done_types, true) ? ' done' : '' ?>"
+           href="step.php?id=<?= (int)$applicant_id ?>&type=cute_score">
             <div class="icon">💖</div>
             <div class="name">
                 可愛さ指数
