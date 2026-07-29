@@ -206,12 +206,12 @@ $likert_labels = ['1'=>'全くそう思わない','2'=>'そう思わない','3'=
 
             <?php if ($q['q_type'] === 'scenario'): ?>
             <div class="scenario">
-                <?php foreach ($q['options'] as $opt): ?>
+                <?php foreach ($q['options'] as $oi => $opt): ?>
                 <div class="scenario-opt">
-                    <input type="radio" id="<?= $input_name ?>_<?= $opt['score'] ?>"
+                    <input type="radio" id="<?= $input_name ?>_<?= $oi ?>"
                            name="<?= $input_name ?>" value="<?= (int)$opt['score'] ?>"
                            <?= $saved == $opt['score'] ? 'checked' : '' ?> required>
-                    <label for="<?= $input_name ?>_<?= $opt['score'] ?>">
+                    <label for="<?= $input_name ?>_<?= $oi ?>">
                         <?= h($opt['label']) ?>
                     </label>
                 </div>

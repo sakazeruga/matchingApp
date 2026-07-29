@@ -25,7 +25,7 @@ define('ASSESSMENT_QUESTIONS', [
      'options'=>[
          ['label'=>'その場で強く責める',             'score'=>1],
          ['label'=>'不満を黙って溜め込む',            'score'=>2],
-         ['label'=>'何も言わずにやり過ごす',          'score'=>2],
+         ['label'=>'何も言わずにやり過ごす',          'score'=>3],
          ['label'=>'後で冷静に「心配したよ」と伝える','score'=>4],
          ['label'=>'具体的な気持ちを穏やかに言語化する','score'=>5],
      ]],
