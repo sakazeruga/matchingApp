@@ -20,8 +20,10 @@ $engine   = new ScoringEngine($type);
 $sess_key = "assessment_{$type}_{$applicant_id}";
 
 // 初回アクセス時にランダム抽出した設問IDをセッションに固定する
-if (!isset($_SESSION[$sess_key])) {
-    $selected_ids = $engine->selectRandomQuestions(3);
+if (!isset($_SESSION[$sess_key]) || !isset($_SESSION[$sess_key]['question_ids'])) {
+    // love_score: 9カテゴリ×3問≈28問 / cute_score: 7カテゴリ×4問=28問
+    $per_cat = ($type === 'cute_score') ? 4 : 3;
+    $selected_ids = $engine->selectRandomQuestions($per_cat);
     $_SESSION[$sess_key] = [
         'answers'      => [],
         'page'         => 1,

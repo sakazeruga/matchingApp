@@ -1,5 +1,8 @@
 <?php
 declare(strict_types=1);
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
 require_once dirname(__DIR__) . '/config.php';
 require_once __DIR__ . '/ScoringEngine.php';
 
@@ -100,7 +103,7 @@ $done = $stmt->fetch();
                 <?php endif; ?>
             </div>
             <div class="desc">感情の成熟度・自立性・誠実さなど9項目</div>
-            <div class="count">44設問</div>
+            <div class="count">約28問（カテゴリごとに抜き打ち出題）</div>
         </a>
         <a class="type-card" href="step.php?id=<?= (int)$applicant_id ?>&type=cute_score">
             <div class="icon">💖</div>
@@ -111,7 +114,7 @@ $done = $stmt->fetch();
                 <?php endif; ?>
             </div>
             <div class="desc">感謝表現・心理的安全性・自己開示など7項目</div>
-            <div class="count">30設問</div>
+            <div class="count">約28問（カテゴリごとに抜き打ち出題）</div>
         </a>
     </div>
 
