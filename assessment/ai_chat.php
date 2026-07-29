@@ -10,22 +10,19 @@ if (!$applicant_id) { header('Location: index.php'); exit; }
 
 $pdo = get_pdo();
 
-// 両アセスメントの最新スコアを取得
+// 両アセスメントのスコアを取得（セッションIDの最大値＝最新分）
 $stmt = $pdo->prepare(
     "SELECT sc.assessment_type, sc.category_code, sc.category_score,
-            sc.total_score, sc.has_warning, sc.warning_details,
-            se.status
+            sc.total_score, sc.has_warning, sc.warning_details
      FROM assessment_scores sc
-     JOIN assessment_sessions se ON se.id = sc.session_id
-     WHERE sc.applicant_id = :aid
-       AND se.id IN (
-           SELECT MAX(id) FROM assessment_sessions
-           WHERE applicant_id = :aid2
-             AND status IN ('completed','flagged')
-           GROUP BY assessment_type
-       )"
+     WHERE sc.session_id IN (
+         SELECT MAX(id) FROM assessment_sessions
+         WHERE applicant_id = :aid
+           AND status IN ('completed','flagged')
+         GROUP BY assessment_type
+     )"
 );
-$stmt->execute([':aid' => $applicant_id, ':aid2' => $applicant_id]);
+$stmt->execute([':aid' => $applicant_id]);
 $score_rows = $stmt->fetchAll();
 
 if (empty($score_rows)) {
@@ -125,68 +122,37 @@ if (!isset($_SESSION[$chat_key])) {
 }
 
 // AJAX リクエスト処理
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['message'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
 
+    $action   = $_POST['action'] ?? 'message';
     $user_msg = trim($_POST['message'] ?? '');
-    if ($user_msg === '' || mb_strlen($user_msg) > 500) {
-        echo json_encode(['error' => 'invalid']);
-        exit;
+
+    // 初回挨拶
+    if ($action === 'init') {
+        if (!empty($_SESSION[$chat_key])) {
+            // セッションにすでに履歴あり → そのまま返す
+            $first = $_SESSION[$chat_key][0]['parts'][0]['text'] ?? '';
+            echo json_encode(['reply' => $first]);
+            exit;
+        }
+        $contents = [['role' => 'user', 'parts' => [['text' => 'はじめてください']]]];
+    } else {
+        // 通常メッセージ
+        if ($user_msg === '' || mb_strlen($user_msg) > 500) {
+            echo json_encode(['error' => 'invalid']);
+            exit;
+        }
+        $_SESSION[$chat_key][] = ['role' => 'user', 'parts' => [['text' => $user_msg]]];
+        $contents = $_SESSION[$chat_key];
     }
 
-    // 履歴に追加
-    $_SESSION[$chat_key][] = ['role' => 'user', 'parts' => [['text' => $user_msg]]];
-
-    // Gemini API へ送信
     $api_key = GEMINI_API_KEY;
     $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$api_key}";
 
     $body = json_encode([
         'system_instruction' => ['parts' => [['text' => $system_prompt]]],
-        'contents'           => $_SESSION[$chat_key],
-        'generationConfig'   => [
-            'temperature'     => 0.8,
-            'maxOutputTokens' => 300,
-        ],
-    ], JSON_UNESCAPED_UNICODE);
-
-    $ctx = stream_context_create(['http' => [
-        'method'  => 'POST',
-        'header'  => "Content-Type: application/json\r\n",
-        'content' => $body,
-        'timeout' => 20,
-    ]]);
-
-    $resp = @file_get_contents($url, false, $ctx);
-    if ($resp === false) {
-        echo json_encode(['error' => 'api_error']);
-        exit;
-    }
-
-    $data = json_decode($resp, true);
-    $ai_text = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
-
-    if ($ai_text === '') {
-        echo json_encode(['error' => 'empty_response']);
-        exit;
-    }
-
-    // 履歴にAI返答を追加
-    $_SESSION[$chat_key][] = ['role' => 'model', 'parts' => [['text' => $ai_text]]];
-
-    echo json_encode(['reply' => $ai_text]);
-    exit;
-}
-
-// 初回表示時：AIの最初のメッセージを生成
-$first_message = null;
-if (empty($_SESSION[$chat_key])) {
-    $api_key = GEMINI_API_KEY;
-    $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$api_key}";
-
-    $body = json_encode([
-        'system_instruction' => ['parts' => [['text' => $system_prompt]]],
-        'contents'           => [['role' => 'user', 'parts' => [['text' => 'はじめてください']]]],
+        'contents'           => $contents,
         'generationConfig'   => ['temperature' => 0.8, 'maxOutputTokens' => 300],
     ], JSON_UNESCAPED_UNICODE);
 
@@ -198,14 +164,30 @@ if (empty($_SESSION[$chat_key])) {
     ]]);
 
     $resp = @file_get_contents($url, false, $ctx);
-    if ($resp !== false) {
-        $data = json_decode($resp, true);
-        $first_message = $data['candidates'][0]['content']['parts'][0]['text'] ?? null;
-        if ($first_message) {
-            $_SESSION[$chat_key][] = ['role' => 'model', 'parts' => [['text' => $first_message]]];
-        }
+
+    if ($resp === false) {
+        error_log('ai_chat Gemini error: file_get_contents failed');
+        echo json_encode(['error' => 'api_error', 'detail' => 'connection failed']);
+        exit;
     }
+
+    $data    = json_decode($resp, true);
+    $ai_text = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
+
+    if ($ai_text === '') {
+        $err_msg = $data['error']['message'] ?? json_encode($data);
+        error_log('ai_chat Gemini empty: ' . $err_msg);
+        echo json_encode(['error' => 'empty_response', 'detail' => $err_msg]);
+        exit;
+    }
+
+    $_SESSION[$chat_key][] = ['role' => 'model', 'parts' => [['text' => $ai_text]]];
+    echo json_encode(['reply' => $ai_text]);
+    exit;
 }
+
+// セッション内の既存履歴を表示用に取得
+$existing_history = $_SESSION[$chat_key];
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -304,12 +286,16 @@ if (empty($_SESSION[$chat_key])) {
 
 <div class="chat-wrap">
     <div class="messages" id="messages">
-        <?php if ($first_message): ?>
-        <div class="msg ai">
-            <div class="avatar">☁</div>
-            <div class="bubble"><?= nl2br(h($first_message)) ?></div>
-        </div>
-        <?php endif; ?>
+        <?php foreach ($existing_history as $entry): ?>
+            <?php
+            $role = $entry['role'] === 'model' ? 'ai' : 'user';
+            $text = $entry['parts'][0]['text'] ?? '';
+            ?>
+            <div class="msg <?= $role ?>">
+                <div class="avatar"><?= $role === 'ai' ? '☁' : 'You' ?></div>
+                <div class="bubble"><?= nl2br(h($text)) ?></div>
+            </div>
+        <?php endforeach; ?>
         <div class="msg ai typing" id="typing">
             <div class="avatar">☁</div>
             <div class="bubble" style="padding:.65rem 1rem;">
@@ -321,8 +307,8 @@ if (empty($_SESSION[$chat_key])) {
     </div>
 
     <div class="input-area">
-        <textarea id="userInput" rows="1" placeholder="メッセージを入力…"></textarea>
-        <button class="btn-send" id="sendBtn">送信</button>
+        <textarea id="userInput" rows="1" placeholder="メッセージを入力…" disabled></textarea>
+        <button class="btn-send" id="sendBtn" disabled>送信</button>
     </div>
 </div>
 
@@ -331,10 +317,9 @@ const messages = document.getElementById('messages');
 const input    = document.getElementById('userInput');
 const sendBtn  = document.getElementById('sendBtn');
 const typing   = document.getElementById('typing');
+const pageUrl  = location.href.split('?')[0] + location.search;
 
-function scrollBottom() {
-    messages.scrollTop = messages.scrollHeight;
-}
+function scrollBottom() { messages.scrollTop = messages.scrollHeight; }
 scrollBottom();
 
 function addMsg(role, text) {
@@ -342,9 +327,44 @@ function addMsg(role, text) {
     div.className = 'msg ' + role;
     const avatar = role === 'ai' ? '☁' : 'You';
     div.innerHTML = `<div class="avatar">${avatar}</div>
-        <div class="bubble">${text.replace(/\n/g,'<br>')}</div>`;
+        <div class="bubble">${text.replace(/</g,'&lt;').replace(/\n/g,'<br>')}</div>`;
     messages.insertBefore(div, typing);
     scrollBottom();
+}
+
+async function callApi(params) {
+    const res  = await fetch(pageUrl, {
+        method:  'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body:    new URLSearchParams(params).toString(),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error + (data.detail ? ': ' + data.detail : ''));
+    return data.reply;
+}
+
+async function init() {
+    const hasHistory = <?= count($existing_history) > 0 ? 'true' : 'false' ?>;
+    if (hasHistory) {
+        input.disabled = false;
+        sendBtn.disabled = false;
+        input.focus();
+        return;
+    }
+    typing.classList.add('show');
+    scrollBottom();
+    try {
+        const reply = await callApi({action: 'init'});
+        typing.classList.remove('show');
+        addMsg('ai', reply);
+    } catch (e) {
+        typing.classList.remove('show');
+        addMsg('ai', '（接続エラー: ' + e.message + '）');
+    }
+    input.disabled = false;
+    sendBtn.disabled = false;
+    input.focus();
 }
 
 async function send() {
@@ -353,29 +373,22 @@ async function send() {
     input.value = '';
     input.style.height = '';
     sendBtn.disabled = true;
+    input.disabled = true;
 
     addMsg('user', text);
     typing.classList.add('show');
     scrollBottom();
 
     try {
-        const res  = await fetch('', {
-            method: 'POST',
-            headers: {'Content-Type':'application/x-www-form-urlencoded'},
-            body: 'message=' + encodeURIComponent(text),
-        });
-        const data = await res.json();
+        const reply = await callApi({action: 'message', message: text});
         typing.classList.remove('show');
-        if (data.reply) {
-            addMsg('ai', data.reply);
-        } else {
-            addMsg('ai', '（エラーが発生しました）');
-        }
-    } catch {
+        addMsg('ai', reply);
+    } catch (e) {
         typing.classList.remove('show');
-        addMsg('ai', '（通信エラーが発生しました）');
+        addMsg('ai', '（エラー: ' + e.message + '）');
     }
     sendBtn.disabled = false;
+    input.disabled = false;
     input.focus();
 }
 
@@ -387,6 +400,8 @@ input.addEventListener('input', () => {
     input.style.height = '';
     input.style.height = Math.min(input.scrollHeight, 100) + 'px';
 });
+
+window.addEventListener('DOMContentLoaded', init);
 </script>
 </body>
 </html>
