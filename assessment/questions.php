@@ -287,7 +287,7 @@ define('ASSESSMENT_QUESTIONS', [
      'text'=>'相手が自分の人生に存在してくれること自体に、感謝を感じることがある'],
 
     // ──────────── I. 心理的安全性の提供（weight: 20）────────────
-    ['type'=>'cute_score','cat'=>'I_cute','sub'=>'I-1','order'=>6,
+    ['type'=>'cute_score','cat'=>'IC','sub'=>'I-1','order'=>6,
      'q_type'=>'scenario',
      'text'=>'パートナーが「仕事がつらい、もうやめたい」と弱音を吐いてきたとき、どうしますか？',
      'options'=>[
@@ -297,16 +297,16 @@ define('ASSESSMENT_QUESTIONS', [
          ['label'=>'まず「どんな気持ちか」を聞いてから一緒に考える',     'score'=>4],
          ['label'=>'ただそばにいて、話を最後まで聞いてから気持ちを受け止める','score'=>5],
      ]],
-    ['type'=>'cute_score','cat'=>'I_cute','sub'=>'I-2','order'=>7,
+    ['type'=>'cute_score','cat'=>'IC','sub'=>'I-2','order'=>7,
      'q_type'=>'likert',
      'text'=>'相手から打ち明けられた秘密や悩みを、他の人に話さないでいられる'],
-    ['type'=>'cute_score','cat'=>'I_cute','sub'=>'I-3','order'=>8,
+    ['type'=>'cute_score','cat'=>'IC','sub'=>'I-3','order'=>8,
      'q_type'=>'likert',
      'text'=>'相手が話しているとき、スマホを置いて目を見て聞くことができる'],
-    ['type'=>'cute_score','cat'=>'I_cute','sub'=>'I-4','order'=>9,
+    ['type'=>'cute_score','cat'=>'IC','sub'=>'I-4','order'=>9,
      'q_type'=>'likert',
      'text'=>'自分が元気でないときでも、相手の気持ちや状態に気を配ることができる'],
-    ['type'=>'cute_score','cat'=>'I_cute','sub'=>'I-5','order'=>10,
+    ['type'=>'cute_score','cat'=>'IC','sub'=>'I-5','order'=>10,
      'q_type'=>'likert',
      'text'=>'相手が「こんなこと言っていいかな」と迷わず話せる雰囲気を作れていると思う'],
 
@@ -412,7 +412,7 @@ define('CATEGORY_WEIGHTS', [
         'E'=>10,'L'=>10,'M'=>10,'N'=>10,
     ],
     'cute_score' => [
-        'F'=>20,'I_cute'=>20,'G'=>15,'H'=>15,
+        'F'=>20,'IC'=>20,'G'=>15,'H'=>15,
         'J'=>10,'PQ'=>10,'OR'=>10,
     ],
 ]);
@@ -428,7 +428,7 @@ define('CATEGORY_LABELS', [
     'M'      => '問題解決とリーダーシップ',
     'N'      => '誠実さ・言動の一貫性',
     'F'      => '感謝と承認の表現力',
-    'I_cute' => '心理的安全性の提供',
+    'IC' => '心理的安全性の提供',
     'G'      => '素直さと自己開示',
     'H'      => 'ユーモアと愛嬌',
     'J'      => '本物の優しさ',
