@@ -18,12 +18,11 @@ if (!$applicant_id) {
 // 既に完了済みのセッションがあるか確認
 $pdo = get_pdo();
 $stmt = $pdo->prepare(
-    "SELECT id, assessment_type, status FROM assessment_sessions
-     WHERE applicant_id = :id AND status = 'completed'
-     ORDER BY id DESC LIMIT 1"
+    "SELECT assessment_type FROM assessment_sessions
+     WHERE applicant_id = :id AND status IN ('completed','flagged')"
 );
 $stmt->execute([':id' => $applicant_id]);
-$done = $stmt->fetch();
+$done_types = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'assessment_type');
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -98,7 +97,7 @@ $done = $stmt->fetch();
             <div class="icon">💡</div>
             <div class="name">
                 恋愛偏差値
-                <?php if ($done && $done['assessment_type'] === 'love_score'): ?>
+                <?php if (in_array('love_score', $done_types, true)): ?>
                     <span class="done-badge">完了</span>
                 <?php endif; ?>
             </div>
@@ -109,7 +108,7 @@ $done = $stmt->fetch();
             <div class="icon">💖</div>
             <div class="name">
                 可愛さ指数
-                <?php if ($done && $done['assessment_type'] === 'cute_score'): ?>
+                <?php if (in_array('cute_score', $done_types, true)): ?>
                     <span class="done-badge">完了</span>
                 <?php endif; ?>
             </div>
