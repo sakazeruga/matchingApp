@@ -16,16 +16,22 @@ if (!$applicant_id || !in_array($type, ['love_score', 'cute_score'], true)) {
     exit;
 }
 
-$engine    = new ScoringEngine($type);
-$questions = $engine->getAllQuestions();
-$total_q   = count($questions);
-$total_pages = (int)ceil($total_q / PER_PAGE);
-
-// セッションキー
+$engine   = new ScoringEngine($type);
 $sess_key = "assessment_{$type}_{$applicant_id}";
+
+// 初回アクセス時にランダム抽出した設問IDをセッションに固定する
 if (!isset($_SESSION[$sess_key])) {
-    $_SESSION[$sess_key] = ['answers' => [], 'page' => 1];
+    $selected_ids = $engine->selectRandomQuestions(3);
+    $_SESSION[$sess_key] = [
+        'answers'      => [],
+        'page'         => 1,
+        'question_ids' => $selected_ids,
+    ];
 }
+
+$questions   = $engine->getQuestionsByIds($_SESSION[$sess_key]['question_ids']);
+$total_q     = count($questions);
+$total_pages = (int)ceil($total_q / PER_PAGE);
 
 // POST: 回答を保存して次ページへ
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

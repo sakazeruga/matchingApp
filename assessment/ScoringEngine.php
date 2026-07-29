@@ -90,6 +90,67 @@ class ScoringEngine
         return $qs;
     }
 
+    /**
+     * カテゴリごとにランダム抽出した設問IDリストを返す
+     *
+     * - フラグトリガー設問（K・N系）は必ず含める
+     * - 残り枠をランダムで埋める
+     * - セッションに保存してページ遷移をまたいでも一貫性を保つ
+     *
+     * @param int $per_category カテゴリあたりの目標設問数
+     * @return int[] 選択された question_id の配列（display_order 順）
+     */
+    public function selectRandomQuestions(int $per_category = 3): array
+    {
+        $selected_ids = [];
+
+        foreach ($this->cat_q_map as $cat => $ids) {
+            $flag_ids = [];
+            $other_ids = [];
+
+            foreach ($ids as $id) {
+                if (!empty($this->q_map[$id]['is_flag'])) {
+                    $flag_ids[] = $id;
+                } else {
+                    $other_ids[] = $id;
+                }
+            }
+
+            // フラグ設問は必ず含める
+            $chosen = $flag_ids;
+
+            // 残り枠をランダムで補充
+            $remaining = max(0, $per_category - count($flag_ids));
+            if ($remaining > 0 && count($other_ids) > 0) {
+                shuffle($other_ids);
+                $chosen = array_merge($chosen, array_slice($other_ids, 0, $remaining));
+            }
+
+            // display_order でソート（自然な読み順）
+            usort($chosen, fn($a, $b) => $this->q_map[$a]['order'] <=> $this->q_map[$b]['order']);
+            $selected_ids = array_merge($selected_ids, $chosen);
+        }
+
+        return $selected_ids;
+    }
+
+    /**
+     * 指定IDの設問だけを表示順で返す（ランダム抽出後の表示用）
+     * @param int[] $ids
+     * @return array<int, array>
+     */
+    public function getQuestionsByIds(array $ids): array
+    {
+        $qs = [];
+        foreach ($ids as $id) {
+            if (isset($this->q_map[$id])) {
+                $qs[] = array_merge(['id' => $id], $this->q_map[$id]);
+            }
+        }
+        usort($qs, fn($a, $b) => $a['order'] <=> $b['order']);
+        return $qs;
+    }
+
     public function getType(): string { return $this->type; }
     public function getNormWeights(): array { return $this->norm_weights; }
 
