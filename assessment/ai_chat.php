@@ -147,9 +147,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $contents = $_SESSION[$chat_key];
     }
 
-    $api_key = GEMINI_API_KEY;
-    $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$api_key}";
-
     $body = json_encode([
         'system_instruction' => ['parts' => [['text' => $system_prompt]]],
         'contents'           => $contents,
@@ -157,13 +154,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ], JSON_UNESCAPED_UNICODE);
 
     $ctx = stream_context_create(['http' => [
-        'method'  => 'POST',
-        'header'  => "Content-Type: application/json\r\n",
-        'content' => $body,
-        'timeout' => 20,
+        'method'        => 'POST',
+        'header'        => "Content-Type: application/json\r\n",
+        'content'       => $body,
+        'timeout'       => 20,
+        'ignore_errors' => true,
     ]]);
 
-    $resp = @file_get_contents($url, false, $ctx);
+    $resp = @file_get_contents(GEMINI_API_URL, false, $ctx);
 
     if ($resp === false) {
         error_log('ai_chat Gemini error: file_get_contents failed');
@@ -175,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ai_text = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
 
     if ($ai_text === '') {
-        $err_msg = $data['error']['message'] ?? json_encode($data);
+        $err_msg = $data['error']['message'] ?? substr($resp, 0, 200);
         error_log('ai_chat Gemini empty: ' . $err_msg);
         echo json_encode(['error' => 'empty_response', 'detail' => $err_msg]);
         exit;
