@@ -28,6 +28,29 @@ function _send_mail(string $to, string $subject, string $body): bool
 }
 
 /**
+ * パスワード再設定のご案内
+ */
+function mail_password_reset(string $to, string $nickname, string $url): bool
+{
+    $body = <<<TEXT
+        {$nickname} 様
+
+        パスワードの再設定のご依頼を受け付けました。
+        下記のURLから、30分以内に新しいパスワードを設定してください。
+
+        {$url}
+
+        ※このURLは1回だけ使えます。
+        ※心当たりがない場合は、このメールを破棄してください。パスワードは変更されません。
+
+        ──────────────────────────────
+        雨雲はれる サポートチーム
+        TEXT;
+
+    return _send_mail($to, '【雨雲はれる】パスワード再設定のご案内', $body);
+}
+
+/**
  * 新規申請を管理者へ通知
  */
 function mail_notify_admin(string $nickname, string $email, string $status): bool

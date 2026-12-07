@@ -1,0 +1,6 @@
+﻿# このファイルを deploy.local.ps1 にコピーして値を埋める（deploy.local.ps1 はgit管理外）
+$FtpHost   = 'xxxx.sakura.ne.jp'        # Sakuraのサーバー名
+$FtpUser   = 'sakazeruga'               # FTPユーザー名
+$FtpPass   = ''                         # FTPパスワード（ここだけに書く）
+$RemoteDir = 'www/matchingApp'          # FTPルートから見たアプリの場所
+$UseTls    = $true                      # FTPS(明示的TLS)。繋がらなければ $false

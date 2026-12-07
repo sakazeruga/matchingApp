@@ -2,7 +2,7 @@
 Options -Indexes
 
 # 内部ファイルへの直接アクセス禁止
-<FilesMatch "^(config|mailer)\.php$">
+<FilesMatch "^(config|mailer|studion)\.php$">
     Require all denied
 </FilesMatch>
 

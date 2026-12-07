@@ -6,3 +6,7 @@ config.local.php
 Thumbs.db
 .vscode/
 *.swp
+
+# デプロイ
+deploy.local.ps1
+.deploy_state.json

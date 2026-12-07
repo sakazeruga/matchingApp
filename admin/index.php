@@ -23,17 +23,19 @@ $count_all = array_sum($count_map);
 // 一覧取得
 if ($filter === '') {
     $stmt = $pdo->prepare(
-        "SELECT a.id, a.nickname, a.email, a.submitted_at, r.status
+        "SELECT a.id, a.nickname, a.email, a.submitted_at, r.status, av.verdict AS ai_verdict
          FROM applicants a
          JOIN results r ON r.applicant_id = a.id
+         LEFT JOIN ai_verdicts av ON av.applicant_id = a.id
          ORDER BY a.submitted_at DESC"
     );
     $stmt->execute();
 } else {
     $stmt = $pdo->prepare(
-        "SELECT a.id, a.nickname, a.email, a.submitted_at, r.status
+        "SELECT a.id, a.nickname, a.email, a.submitted_at, r.status, av.verdict AS ai_verdict
          FROM applicants a
          JOIN results r ON r.applicant_id = a.id
+         LEFT JOIN ai_verdicts av ON av.applicant_id = a.id
          WHERE r.status = :status
          ORDER BY a.submitted_at DESC"
     );
@@ -100,12 +102,16 @@ unset($_SESSION['flash']);
         }
         .detail-link:hover { text-decoration: underline; }
         .empty { text-align: center; padding: 2rem; color: #999; font-size: .9rem; }
+        .verdict-badge {
+            display: inline-block; padding: 2px 8px; border-radius: 12px;
+            font-size: .75rem; font-weight: bold; color: #fff;
+        }
     </style>
 </head>
 <body>
 <div class="topbar">
     <h1>雨雲はれる 管理画面</h1>
-    <a href="logout.php">ログアウト</a>
+    <div><a href="rejections.php" style="margin-right:1.2rem">落選理由</a><a href="reports.php" style="margin-right:1.2rem">通報</a><a href="password.php" style="margin-right:1.2rem">パスワード変更</a><a href="logout.php">ログアウト</a></div>
 </div>
 <div class="container">
     <?php if ($flash): ?>
@@ -138,12 +144,17 @@ unset($_SESSION['flash']);
                 <th>メールアドレス</th>
                 <th>申請日時</th>
                 <th>ステータス</th>
+                <th>AI判定</th>
                 <th>操作</th>
             </tr>
         </thead>
         <tbody>
-        <?php foreach ($applicants as $row): ?>
-            <?php $s = $status_labels[$row['status']]; ?>
+        <?php
+        $verdict_colors = ['入会推奨' => '#27ae60', '保留' => '#e67e22', '非推奨' => '#c0392b'];
+        foreach ($applicants as $row):
+            $s = $status_labels[$row['status']];
+            $av = $row['ai_verdict'] ?? null;
+        ?>
             <tr>
                 <td><?= h((string)$row['id']) ?></td>
                 <td><?= h($row['nickname']) ?></td>
@@ -153,6 +164,15 @@ unset($_SESSION['flash']);
                     <span class="badge" style="background:<?= $s['color'] ?>">
                         <?= h($s['label']) ?>
                     </span>
+                </td>
+                <td>
+                    <?php if ($av): ?>
+                    <span class="verdict-badge" style="background:<?= $verdict_colors[$av] ?? '#888' ?>">
+                        <?= h($av) ?>
+                    </span>
+                    <?php else: ?>
+                    <span style="color:#bbb;font-size:.8rem;">未実施</span>
+                    <?php endif; ?>
                 </td>
                 <td>
                     <a class="detail-link" href="detail.php?id=<?= (int)$row['id'] ?>">詳細</a>

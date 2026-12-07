@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/config.php';
+require_once __DIR__ . '/admin_lib.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -14,22 +15,36 @@ if (!empty($_SESSION['admin_logged_in'])) {
 
 $error = '';
 
+// 失敗回数の制限（IPごとに、15分で5回まで。ブラウザを変えても回避できないよう、サーバー側に記録する）
+$fail_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'amagumo_admin_fail_' . hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '')) . '.json';
+$fails = [];
+if (is_file($fail_file)) {
+    $fails = array_values(array_filter((array)json_decode((string)@file_get_contents($fail_file), true), fn($t) => time() - (int)$t < 900));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = $_POST['username'] ?? '';
     $pass = $_POST['password'] ?? '';
 
-    if (
-        ADMIN_PASS_HASH !== '' &&
+    $hash = admin_current_hash(get_pdo());
+    if (count($fails) >= 5) {
+        $error = '失敗が続いたため、しばらくログインできません。15分ほど待ってから、もう一度お試しください。';
+    } elseif (
+        $hash !== '' &&
         hash_equals(ADMIN_USER, $user) &&
-        password_verify($pass, ADMIN_PASS_HASH)
+        password_verify($pass, $hash)
     ) {
+        @unlink($fail_file);
         session_regenerate_id(true);
         $_SESSION['admin_logged_in'] = true;
         header('Location: index.php');
         exit;
+    } else {
+        $fails[] = time();
+        @file_put_contents($fail_file, json_encode($fails), LOCK_EX);
+        // 成功・失敗を同じメッセージにして列挙攻撃を防ぐ
+        $error = 'ユーザー名またはパスワードが正しくありません。';
     }
-    // 成功・失敗を同じメッセージにして列挙攻撃を防ぐ
-    $error = 'ユーザー名またはパスワードが正しくありません。';
 }
 ?>
 <!DOCTYPE html>

@@ -111,7 +111,7 @@ $both_done = in_array('love_score', $done_types, true) && in_array('cute_score',
     <div class="complete-banner">
         <h2>アセスメント完了</h2>
         <p>両方のアセスメントが完了しました。<br>雨雲はれるとの対話に進んでください。</p>
-        <a class="btn-ai" href="ai_chat.php?id=<?= (int)$applicant_id ?>">雨雲はれると話す →</a>
+        <a class="btn-ai" href="flow.php?id=<?= (int)$applicant_id ?>">雨雲はれると話す →</a>
     </div>
     <?php endif; ?>
 
