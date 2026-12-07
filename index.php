@@ -9,7 +9,7 @@ $token = csrf_token();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>男性入会審査フォーム | 雨雲はれる</title>
+    <title>入会審査フォーム | 雨雲はれる</title>
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -36,6 +36,25 @@ $token = csrf_token();
             color: #888;
             margin-bottom: 2rem;
         }
+        .intro {
+            font-size: .88rem;
+            color: #555;
+            line-height: 1.7;
+            background: #f5f9ff;
+            border-radius: 8px;
+            padding: .9rem 1rem;
+            margin-bottom: 2rem;
+        }
+        .section-note {
+            font-size: .85rem;
+            color: #555;
+            line-height: 1.7;
+            border-top: 1px solid #e3e8ef;
+            padding-top: 1.4rem;
+            margin: 2rem 0 1.4rem;
+        }
+        .section-note .section-title { font-weight: bold; color: #333; margin-bottom: .3rem; }
+        .note.before-submit { margin: 0 0 1rem; line-height: 1.6; }
         .field { margin-bottom: 1.6rem; }
         label.field-label {
             display: block;
@@ -52,7 +71,7 @@ $token = csrf_token();
             font-size: .8rem;
             margin-right: .4rem;
         }
-        input[type="text"] {
+        input[type="text"], input[type="email"] {
             width: 100%;
             padding: .6rem .8rem;
             border: 1px solid #ccc;
@@ -71,7 +90,8 @@ $token = csrf_token();
             transition: background .15s;
         }
         .radio-group label:hover { background: #f5f9ff; }
-        .radio-group input[type="radio"]:checked + span {
+        .radio-group input[type="radio"]:checked + span,
+        .radio-group input[type="checkbox"]:checked + span {
             font-weight: bold;
             color: #4a90d9;
         }
@@ -108,11 +128,24 @@ $token = csrf_token();
 </head>
 <body>
 <div class="container">
-    <h1>雨雲はれる — 男性入会審査</h1>
-    <p class="subtitle">すべての項目にお答えください。虚偽の申告は登録取り消しの対象となります。</p>
+    <h1>雨雲はれる — 入会審査（仮登録）</h1>
+    <div class="intro">
+        <p>安心して出会える場にするために、申し込む方全員に同じ質問をしています。</p>
+        <p>正解はありません。いまの自分にいちばん近いものを選んでください。所要時間は5分ほどです。</p>
+        <p>回答は審査のためだけに使い、ほかの会員には公開しません。</p>
+    </div>
 
     <form method="post" action="submit.php">
         <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
+
+        <!-- 性別 -->
+        <div class="field">
+            <label class="field-label">性別<span class="required">*</span></label>
+            <div class="radio-group">
+                <label><input type="radio" name="gender" value="male" required><span>男性</span></label>
+                <label><input type="radio" name="gender" value="female" required><span>女性</span></label>
+            </div>
+        </div>
 
         <!-- ニックネーム -->
         <div class="field">
@@ -136,14 +169,33 @@ $token = csrf_token();
         </div>
 
         <!-- 設問ループ -->
-        <?php foreach (QUESTIONS as $qid => $q): ?>
+        <?php $qn = 0; foreach (questions_in_order() as $qid => $q): $qn++; ?>
+        <?php if ($qid === QUESTION_SENSITIVE_FROM): ?>
+        <div class="section-note">
+            <p class="section-title">ここからは、恋人や周りの人との関係の持ち方についての質問です</p>
+            <p>誰もが安心して過ごせる場にするための、大切な質問です。過去のつらい経験に触れる質問もあります。あてはまるものを、そのまま選んでください。</p>
+        </div>
+        <?php endif; ?>
         <div class="field">
             <label class="field-label">
-                <span class="q-num">Q<?= $qid ?></span>
+                <span class="q-num">Q<?= $qn ?></span>
                 <?= h($q['text']) ?><span class="required">*</span>
             </label>
 
-            <?php if ($q['type'] === 'choice'): ?>
+            <?php if ($q['type'] === 'choice' && !empty($q['multi'])): ?>
+                <p style="font-size:.78rem;color:#999;margin:-.2rem 0 .5rem">当てはまるものを、<?= (int)$q['multi'] ?>つまで選べます。</p>
+                <div class="radio-group multi-group" data-max="<?= (int)$q['multi'] ?>" data-exclusive="<?= h(json_encode($q['exclusive'] ?? [], JSON_UNESCAPED_UNICODE)) ?>">
+                    <?php foreach ($q['options'] as $option): ?>
+                    <label>
+                        <input type="checkbox"
+                               name="q<?= $qid ?>[]"
+                               value="<?= h($option) ?>">
+                        <span><?= h($option) ?></span>
+                    </label>
+                    <?php endforeach; ?>
+                </div>
+
+            <?php elseif ($q['type'] === 'choice'): ?>
                 <div class="radio-group">
                     <?php foreach ($q['options'] as $option): ?>
                     <label>
@@ -166,9 +218,36 @@ $token = csrf_token();
         </div>
         <?php endforeach; ?>
 
+        <p class="note before-submit">事実と異なる回答が分かった場合は、登録をお断りしたり、取り消したりすることがあります。<br>送信したあとは内容を変えられないので、送る前に一度見直してください。</p>
         <button type="submit">審査を申し込む</button>
-        <p class="note">送信後の変更はできません。内容をよくご確認のうえ送信してください。</p>
     </form>
 </div>
+<script>
+document.querySelectorAll('.multi-group').forEach(function (g) {
+    var max = parseInt(g.dataset.max, 10);
+    var excl = JSON.parse(g.dataset.exclusive || '[]');
+    var boxes = Array.prototype.slice.call(g.querySelectorAll('input[type="checkbox"]'));
+    boxes.forEach(function (b) {
+        b.addEventListener('change', function () {
+            if (b.checked) {
+                var isExcl = excl.indexOf(b.value) !== -1;
+                boxes.forEach(function (o) {
+                    if (o === b) return;
+                    if (isExcl || excl.indexOf(o.value) !== -1) o.checked = false;
+                });
+                var on = boxes.filter(function (o) { return o.checked; });
+                if (on.length > max) b.checked = false;
+            }
+        });
+    });
+    g.closest('form').addEventListener('submit', function (ev) {
+        if (!boxes.some(function (o) { return o.checked; })) {
+            ev.preventDefault();
+            alert('設問の回答を、1つ以上選んでください。');
+            g.scrollIntoView({block: 'center'});
+        }
+    });
+});
+</script>
 </body>
 </html>

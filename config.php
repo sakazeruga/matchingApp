@@ -11,14 +11,48 @@ define('DB_DSN',  getenv('DB_DSN')  ?: 'mysql:host=127.0.0.1;dbname=amagumo;char
 define('DB_USER', getenv('DB_USER') ?: 'root');
 define('DB_PASS', getenv('DB_PASS') ?: '');
 
-// Gemini API
+// テキスト生成は OpenAI（llm.php）。Gemini は音声（TTS）だけに使う
+require_once __DIR__ . '/llm.php';
 define('GEMINI_API_KEY', getenv('GEMINI_API_KEY') ?: '');
-define('GEMINI_API_URL',
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' . GEMINI_API_KEY
-);
+
+// Gemini TTS（config.local.php で先に define すれば上書き可）
+// 優先順に試す。rpd は無料枠の1日あたり回数（AI Studio の Rate limit ページの値）。api は呼び出し形式
+if (!defined('GEMINI_TTS_MODELS')) define('GEMINI_TTS_MODELS', [
+    'gemini-3.8-flash-lite-tts'    => ['api' => 'interactions', 'rpd' => 10],
+    'gemini-3.8-flash-tts'         => ['api' => 'interactions', 'rpd' => 10],
+    'gemini-3.1-flash-tts-preview' => ['api' => 'interactions', 'rpd' => 10],
+    'gemini-2.5-flash-preview-tts' => ['api' => 'generate',     'rpd' => 10],
+]);
+if (!defined('GEMINI_TTS_VOICE')) define('GEMINI_TTS_VOICE', 'Despina');
+if (!defined('GEMINI_TTS_STYLE')) define('GEMINI_TTS_STYLE', 'warm, calm and reliable, like a trustworthy older friend speaking natural Japanese');
+if (!defined('GEMINI_TTS_STYLES')) define('GEMINI_TTS_STYLES', [
+    'bright'  => 'bright, cheerful and welcoming, slightly higher pitch, lively, natural Japanese',
+    'warm'    => GEMINI_TTS_STYLE,
+    'gentle'  => 'soft, gentle and empathetic, a little slower, natural Japanese',
+    'serious' => 'serious and firm but still caring, steady pace, natural Japanese',
+    'playful' => 'light, teasing and playful, quick lively tempo, natural Japanese',
+    'calm'    => 'calm, composed and relaxed, natural Japanese',
+]);
+if (!defined('GEMINI_TTS_MAX_PER_SESSION')) define('GEMINI_TTS_MAX_PER_SESSION', 150);
+
+// 会員区分（恋愛偏差値と可愛さ指数の平均で high / mid / low。要注意フラグありは low）
+if (!defined('MEMBER_HIGH_MIN'))        define('MEMBER_HIGH_MIN', 70);
+if (!defined('MEMBER_MID_MIN'))         define('MEMBER_MID_MIN', 40);
+if (!defined('MEMBER_SEMI_FREE_TURNS')) define('MEMBER_SEMI_FREE_TURNS', 3);   // 準有料会員が無料で相談できる往復数
+if (!defined('MEMBER_LIGHT_TURNS'))     define('MEMBER_LIGHT_TURNS', 2);       // ハイスコアの軽い対話の往復数
+if (!defined('MEMBER_FULL_TURNS'))      define('MEMBER_FULL_TURNS', 5);        // コンサル対話の判定までの往復数
+// デモ用: 申請者IDごとに会員区分を固定（本番では空配列にする）
+if (!defined('MEMBER_DEMO')) define('MEMBER_DEMO', [
+    1 => ['band' => 'high', 'paid' => false, 'love' => 85, 'cute' => 80],
+    2 => ['band' => 'mid',  'paid' => false, 'love' => 55, 'cute' => 50],
+    3 => ['band' => 'low',  'paid' => false, 'love' => 30, 'cute' => 28],
+]);
+
+// 再設定メールのリンクに使うURL（Hostヘッダを信用しないため固定。config.local.php で上書き可）
+if (!defined('APP_BASE_URL')) define('APP_BASE_URL', getenv('APP_BASE_URL') ?: 'https://sakazeruga.sakura.ne.jp/matchingApp');
 
 // Mail
-define('MAIL_FROM',      getenv('MAIL_FROM')      ?: 'noreply@amagumo.example.com');
+define('MAIL_FROM',   getenv('MAIL_FROM')      ?: 'noreply@amagumo.example.com');
 define('MAIL_FROM_NAME', '雨雲はれる');
 define('MAIL_ADMIN',     getenv('MAIL_ADMIN')      ?: '');
 
@@ -30,18 +64,41 @@ define('ADMIN_PASS_HASH', getenv('ADMIN_PASS_HASH') ?: '');
 define('RATE_LIMIT_MAX',    3);
 define('RATE_LIMIT_WINDOW', 600);
 
+// 管理者のテスト用：ニックネームがこの文字列で始まる申請は、レート制限・メール重複を無視する
+define('DEBUG_NICK_PREFIX', 'dbg-hareru-');
+
+// 複数回答の保存区切り（選択肢の文言に含まれない文字）
+define('MULTI_SEP', '｜');
+
+function is_debug_nick(string $nickname): bool
+{
+    return DEBUG_NICK_PREFIX !== '' && str_starts_with($nickname, DEBUG_NICK_PREFIX);
+}
+
+/** 保存済みの回答を、選択肢ごとの配列に分解する（単一回答なら要素1つ） */
+function answer_parts(string $answer): array
+{
+    return array_values(array_filter(explode(MULTI_SEP, $answer), fn($p) => $p !== ''));
+}
+
 // 設問定義
 define('QUESTIONS', [
     1 => [
         'text'    => '現在の交際状況は？',
         'type'    => 'choice',
-        'options' => ['独身', '既婚', '交際中'],
+        'options' => ['独身', '既婚', '交際中', '別れたばかり。復縁もあるかもしれない。'],
         'banned'  => ['既婚', '交際中'],
     ],
     2 => [
         'text'    => 'このアプリを使う目的は？',
         'type'    => 'choice',
-        'options' => ['真剣な交際相手を探したい', '友人・出会いを広げたい', '遊び相手が欲しい'],
+        'options' => [
+            '真剣な交際相手を探したい',
+            'ちゃんとした交際をするために少し自分を成長させたい',
+            '友人・出会いを広げたい',
+            '失恋を経験したがちゃんと振返り、次の出会いに活かしたい',
+            '遊び相手が欲しい',
+        ],
         'banned'  => ['遊び相手が欲しい'],
     ],
     3 => [
@@ -53,14 +110,15 @@ define('QUESTIONS', [
     4 => [
         'text'    => '外見と内面、どちらが大事だと思いますか？',
         'type'    => 'choice',
-        'options' => ['内面が大事', '両方大事', '外見がすべて'],
+        'options' => ['内面が大事', '両方大事', 'どちらにも素晴らしさは求めない', '外見がすべて'],
         'banned'  => ['外見がすべて'],
     ],
     5 => [
         'text'    => '過去にDVやハラスメントを指摘されたことはありますか？',
         'type'    => 'choice',
-        'options' => ['ない', 'ある'],
+        'options' => ['ない', 'されたことはある', 'ある'],
         'banned'  => ['ある'],
+        'watch'   => ['されたことはある'],
     ],
     6 => [
         'text' => '自己紹介をしてください（趣味・性格など）',
@@ -70,7 +128,106 @@ define('QUESTIONS', [
         'text' => 'どんな出会いを求めていますか？',
         'type' => 'text',
     ],
+    // ---- 関係性・感情の扱い（DV・支配・パワハラの兆候を、場面の言葉で拾う設問）----
+    8 => [
+        'text'    => 'パートナーと意見がぶつかって、頭に血がのぼったとき、実際にあった（またはありそうな）行動に最も近いものは？',
+        'type'    => 'choice',
+        'options' => [
+            '少し距離を置いて、落ち着いてから話す',
+            '気持ちを言葉にして伝え、相手の話も聞く',
+            '相手が折れるまで、無視したり連絡を絶ったりする',
+            '声を荒げたり、強い言葉で押し切ったりする',
+            '物に当たったり、壁や机を叩いたりする',
+            '手が出たことがある',
+            '腹いせに浮気をする。別の人とデートしてしまう。',
+        ],
+        'banned'  => [
+            '相手が折れるまで、無視したり連絡を絶ったりする',
+            '声を荒げたり、強い言葉で押し切ったりする',
+            '物に当たったり、壁や机を叩いたりする',
+            '手が出たことがある',
+        ],
+    ],
+    9 => [
+        'text'    => '恋人の行動や交友関係について、あなたの考えに最も近いものは？',
+        'type'    => 'choice',
+        'options' => [
+            '相手の自由を尊重し、基本は任せる',
+            '心配なときは、気持ちを伝えて相談する',
+            '不安なときは、スマホや連絡履歴を確認したくなる（確認したことがある）',
+            'ついつい付きまとってしまう。四六時中一緒にいないと無理',
+            '会う人や行く場所は、自分が決める・制限するほうが安心だ',
+            '自分より他の人を優先されたら、許せない',
+            '相手を優先しすぎて別の予定を入れることが出来ない',
+            '特に当てはまるものはない',
+        ],
+        'multi'     => 2,
+        'exclusive' => ['特に当てはまるものはない'],
+        'banned'  => [
+            '不安なときは、スマホや連絡履歴を確認したくなる（確認したことがある）',
+            '会う人や行く場所は、自分が決める・制限するほうが安心だ',
+            '自分より他の人を優先されたら、許せない',
+        ],
+    ],
+    10 => [
+        'text'    => '過去の交際を振り返って、いちばん近いものを選んでください。',
+        'type'    => 'choice',
+        'options' => [
+            '相手の機嫌をうかがって、顔色を見ながら過ごすことが多かった',
+            '相手の言動が怖くて、本音を言えなかったことがある',
+            '似たような関係を、何度か繰り返してきた気がする',
+            '告白されたから付き合ったのに何故か自分が振られた経験がある',
+            '両想いだと確信していたのに突然別れを告げられた経験が意外とある',
+            '別れたくても、離れられなかった経験がある',
+        ],
+        'banned'  => [],
+        'watch'   => [
+            '相手の機嫌をうかがって、顔色を見ながら過ごすことが多かった',
+            '相手の言動が怖くて、本音を言えなかったことがある',
+            '似たような関係を、何度か繰り返してきた気がする',
+            '別れたくても、離れられなかった経験がある',
+        ],
+    ],
+    11 => [
+        'text'    => '職場で、ミスをした部下や後輩に対する対応として、最も近いものは？',
+        'type'    => 'choice',
+        'options' => [
+            '原因を一緒に探して、再発防止を考える',
+            '必要なことは、本人にだけ、はっきり伝える',
+            '皆の前でも、強く叱って分からせる',
+            '責任を負わせて、距離を置く・無視する',
+            '部下や後輩がいたことがない',
+        ],
+        'banned'  => [
+            '皆の前でも、強く叱って分からせる',
+            '責任を負わせて、距離を置く・無視する',
+        ],
+    ],
+    12 => [
+        'text' => '最近、強くイライラした出来事を1つ思い出してください。そのとき、あなたはどう行動し、あとでどう感じましたか？',
+        'type' => 'text',
+        'note' => true,
+    ],
 ]);
+
+// フォームで見せる順番。ID は保存・採点・管理画面のつなぎに使うので変えない。
+// 答えやすい質問から始め、関係の持ち方（DV・支配の兆候）の質問は後半にまとめる。
+define('QUESTION_ORDER', [1, 2, 4, 3, 11, 6, 7, 9, 8, 10, 5, 12]);
+// この ID の前に「ここからは関係の持ち方の質問です」の区切りを出す
+define('QUESTION_SENSITIVE_FROM', 9);
+
+/** QUESTIONS を表示順に並べて返す（QUESTION_ORDER に無い ID は最後に足す） */
+function questions_in_order(): array
+{
+    $out = [];
+    foreach (QUESTION_ORDER as $id) {
+        if (isset(QUESTIONS[$id])) $out[$id] = QUESTIONS[$id];
+    }
+    foreach (QUESTIONS as $id => $q) {
+        if (!isset($out[$id])) $out[$id] = $q;
+    }
+    return $out;
+}
 
 /**
  * PDO シングルトン

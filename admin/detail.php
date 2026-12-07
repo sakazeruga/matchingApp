@@ -37,6 +37,32 @@ foreach ($responses as $r) {
     $response_map[(int)$r['question_id']] = $r['answer'];
 }
 
+// AIの検証レポート・進行状況（マイグレーション前でも画面が壊れないようにする）
+$reports = [];
+$screening = null;
+$steps = [];
+try {
+    $rs = $pdo->prepare('SELECT round, grade, report, created_at FROM ai_reports WHERE applicant_id = :id ORDER BY id DESC');
+    $rs->execute([':id' => $id]);
+    foreach ($rs->fetchAll() as $r) {
+        $r['data'] = json_decode((string)$r['report'], true) ?: [];
+        $reports[] = $r;
+    }
+    $ss = $pdo->prepare('SELECT s.stage, s.grade, s.paid, s.round, a.gender FROM screening s JOIN applicants a ON a.id = s.applicant_id WHERE s.applicant_id = :id');
+    $ss->execute([':id' => $id]);
+    $screening = $ss->fetch() ?: null;
+    $ps = $pdo->prepare('SELECT round, step_no, title, passed, attempts FROM program_steps WHERE applicant_id = :id ORDER BY round, step_no');
+    $ps->execute([':id' => $id]);
+    $steps = $ps->fetchAll();
+} catch (Throwable $e) {
+    error_log('admin detail report error: ' . $e->getMessage());
+}
+$stage_labels = [
+    'assessment' => '査定中', 'dialog' => 'はれる対話中', 'passed' => '合格（本登録待ち）', 'gray' => '不合格B（有料案内待ち）',
+    'out' => '不合格C（有料案内待ち）', 'program' => '育成工程中', 'registered' => '本登録済み',
+];
+$grade_colors = ['A' => '#27ae60', 'B' => '#e67e22', 'C' => '#c0392b'];
+
 $token = admin_csrf_token();
 
 $status_labels = [
@@ -112,6 +138,10 @@ unset($_SESSION['flash']);
         .btn:hover { opacity: .85; }
         .btn-approve { background: #27ae60; color: #fff; }
         .btn-reject  { background: #c0392b; color: #fff; }
+        .danger-zone { border: 1px solid #f5b7b1; }
+        .danger-text { font-size: .85rem; color: #922b21; margin-bottom: .8rem; line-height: 1.6; }
+        .danger-label { display: block; font-size: .85rem; margin-bottom: .8rem; }
+        .danger-label input { display: block; margin-top: .3rem; padding: .4rem .6rem; width: 10rem; border: 1px solid #ccc; border-radius: 6px; }
         .back { color: #2980b9; text-decoration: none; font-size: .88rem; }
         .back:hover { text-decoration: underline; }
     </style>
@@ -157,14 +187,54 @@ unset($_SESSION['flash']);
     <!-- 回答内容 -->
     <div class="card">
         <h2>回答内容</h2>
-        <?php foreach (QUESTIONS as $qid => $q): ?>
+        <?php $qn = 0; foreach (questions_in_order() as $qid => $q): $qn++; ?>
         <div class="qa-item">
-            <div class="q-label">Q<?= $qid ?></div>
+            <div class="q-label">Q<?= $qn ?></div>
             <div class="q-text"><?= h($q['text']) ?></div>
             <div class="a-text"><?= h($response_map[$qid] ?? '（未回答）') ?></div>
         </div>
         <?php endforeach; ?>
     </div>
+
+    <!-- 進行状況・AI検証レポート -->
+    <div class="card">
+        <h2>進行状況</h2>
+        <?php if ($screening): ?>
+        <dl class="info-grid">
+            <dt>性別</dt><dd><?= $screening['gender'] === 'female' ? '女性' : '男性' ?></dd>
+            <dt>現在の段階</dt><dd><?= h($stage_labels[$screening['stage']] ?? $screening['stage']) ?></dd>
+            <dt>有料会員</dt><dd><?= (int)$screening['paid'] ? 'はい' : 'いいえ' ?></dd>
+            <dt>診断の回数</dt><dd><?= count($reports) ?>回</dd>
+        </dl>
+        <?php if ($steps): ?>
+        <p style="font-size:.85rem;color:#555;margin-top:.8rem">育成工程：
+            <?php foreach ($steps as $st): ?>
+            <?= (int)$st['round'] ?>回目-課題<?= (int)$st['step_no'] ?><?= (int)$st['passed'] ? '✔' : '（未）' ?>
+            <?php endforeach; ?>
+        </p>
+        <?php endif; ?>
+        <?php else: ?>
+        <p style="font-size:.88rem;color:#888">まだ審査の進行記録がありません。</p>
+        <?php endif; ?>
+    </div>
+
+    <?php foreach ($reports as $r): $d = $r['data']; ?>
+    <div class="card">
+        <h2>AI検証レポート（<?= (int)$r['round'] ?>回目・<?= h($r['created_at']) ?>）</h2>
+        <p style="margin-bottom:.8rem"><span class="badge" style="background:<?= $grade_colors[$r['grade']] ?? '#888' ?>">判定 <?= h($r['grade']) ?></span>
+            <span style="font-size:.85rem;color:#666;margin-left:.6rem">乖離スコア <?= (int)($d['discrepancy'] ?? 0) ?>/100</span></p>
+        <p style="font-size:.9rem;line-height:1.7;margin-bottom:.8rem"><?= h((string)($d['summary'] ?? '')) ?></p>
+        <dl class="info-grid">
+            <dt>良い点</dt><dd><?= h(implode('／', (array)($d['strengths'] ?? []))) ?></dd>
+            <dt>懸念点</dt><dd><?= h(implode('／', (array)($d['concerns'] ?? [])) ?: 'なし') ?></dd>
+            <dt>根拠</dt><dd><?= h(implode('／', (array)($d['evidence'] ?? []))) ?></dd>
+            <dt>育成テーマ</dt><dd><?= h(implode('／', (array)($d['next_focus'] ?? [])) ?: 'なし') ?></dd>
+            <dt>性格</dt><dd><?= h((string)($d['profile']['personality'] ?? '')) ?></dd>
+            <dt>特徴</dt><dd><?= h((string)($d['profile']['features'] ?? '')) ?></dd>
+            <dt>望む相手</dt><dd><?= h((string)($d['profile']['seeking'] ?? '')) ?></dd>
+        </dl>
+    </div>
+    <?php endforeach; ?>
 
     <!-- アクション（審査待ちのみ表示） -->
     <?php if ($applicant['status'] === 'pending'): ?>
@@ -188,6 +258,21 @@ unset($_SESSION['flash']);
         </div>
     </div>
     <?php endif; ?>
+
+    <!-- 削除（テスト送信やいたずらの申込を消す） -->
+    <div class="card danger-zone">
+        <h2>この申請を削除</h2>
+        <p class="danger-text">回答、診断の記録、AIのレポート、会員情報、いいね・メッセージ、スタディオンのアカウントまで、すべて消えます。元に戻せません。メールは送りません。</p>
+        <form method="post" action="delete.php"
+              onsubmit="return confirm('#<?= (int)$id ?> を完全に削除します。元に戻せません。よろしいですか？')">
+            <input type="hidden" name="csrf_token"   value="<?= h($token) ?>">
+            <input type="hidden" name="applicant_id" value="<?= (int)$id ?>">
+            <label class="danger-label">確認のため、申請ID（<?= (int)$id ?>）を入力してください
+                <input type="text" name="confirm_id" inputmode="numeric" autocomplete="off" required>
+            </label>
+            <button class="btn btn-reject" type="submit">完全に削除する</button>
+        </form>
+    </div>
 </div>
 </body>
 </html>
