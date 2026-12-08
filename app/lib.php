@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/assessment/flow_lib.php';   // llm_json など
+require_once __DIR__ . '/journey_lib.php';                     // 最初のメッセージ・はれる同席・デート・交際
 
 if (session_status() === PHP_SESSION_NONE) session_start();
 
@@ -37,6 +38,7 @@ function app_member(PDO $pdo): ?array
         unset($_SESSION['member_id']);
         return null;
     }
+    if ($row) journey_ensure_schema($pdo);
     return $row;
 }
 
@@ -137,6 +139,15 @@ a.card:hover { box-shadow: 0 4px 18px rgba(60,30,120,.18); }
 input, textarea, select { width: 100%; padding: .65rem .8rem; border: 1px solid #ccc; border-radius: 8px; font-size: .95rem; font-family: inherit; }
 label.lbl { display: block; font-weight: bold; font-size: .86rem; margin: .9rem 0 .3rem; color: #3b2a7a; }
 .sub { font-size: .8rem; color: #888; }
+.rate { display: inline-block; font-size: .72rem; font-weight: bold; border-radius: 10px; padding: .1rem .55rem; margin-right: .3rem; color: #fff; background: #9b8fd0; }
+.rate.lv3 { background: #7c6fd6; } .rate.lv4 { background: #5b4bc4; } .rate.lv5 { background: #3b2a9a; }
+.rate.cert { background: linear-gradient(135deg,#f6b73c,#ef7f45); }
+.top-in { flex-wrap: wrap; row-gap: .3rem; }
+.panel { background: #fff; border-radius: 14px; box-shadow: 0 2px 12px rgba(60,30,120,.1); padding: .9rem 1rem; margin: .7rem 0; }
+.panel h2 { font-size: .92rem; color: #3b2a7a; margin-bottom: .5rem; }
+.btn.sm { padding: .4rem .9rem; font-size: .82rem; }
+.btn.warn { background: #fdecea; color: #a8321f; }
+.hint { font-size: .78rem; color: #7a6a3a; background: #fff8e6; border-radius: 8px; padding: .45rem .7rem; line-height: 1.6; margin-top: .5rem; }
 </style>
 </head>
 <body>
@@ -144,8 +155,10 @@ label.lbl { display: block; font-weight: bold; font-size: .86rem; margin: .9rem 
     <span class="logo">雨雲はれる</span>
 <?php if ($me): ?>
     <a href="index.php" class="<?= $active === 'home' ? 'on' : '' ?>">ホーム</a>
-    <?php $un = app_unread_count(get_pdo(), (int)$me['applicant_id']); ?>
+    <?php $un = app_unread_count(get_pdo(), (int)$me['applicant_id']); $ap = approach_pending_count(get_pdo(), (int)$me['applicant_id']); ?>
+    <a href="inbox.php" class="<?= $active === 'inbox' ? 'on' : '' ?>">届いた<?= $ap > 0 ? '<span class="dot">' . $ap . '</span>' : '' ?></a>
     <a href="matches.php" class="<?= $active === 'matches' ? 'on' : '' ?>">マッチ<?= $un > 0 ? '<span class="dot">' . $un . '</span>' : '' ?></a>
+    <a href="growth.php" class="<?= $active === 'growth' ? 'on' : '' ?>">成長</a>
     <a href="settings.php" class="<?= $active === 'settings' ? 'on' : '' ?>">設定</a>
     <a href="logout.php">ログアウト</a>
 <?php endif; ?>
@@ -180,7 +193,7 @@ function refresh_ai_picks(PDO $pdo, array $me): bool
     $st = $pdo->prepare(
         'SELECT m.applicant_id AS id, a.nickname, m.age_range, m.area, m.bio, m.seeking
          FROM members m JOIN applicants a ON a.id = m.applicant_id
-         WHERE a.gender <> :g AND m.applicant_id <> :me AND m.suspended = 0' . app_hidden_sql($pdo, $mid, 'm.applicant_id') . '
+         WHERE a.gender <> :g AND m.applicant_id <> :me AND m.suspended = 0' . app_hidden_sql($pdo, $mid, 'm.applicant_id') . app_taken_sql($pdo, $mid, 'm.applicant_id') . '
          ORDER BY m.created_at DESC LIMIT 30'
     );
     $st->execute([':g' => $me['gender'], ':me' => $mid]);

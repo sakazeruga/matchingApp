@@ -19,7 +19,14 @@ if (!$st->fetchColumn() || app_is_blocked($pdo, $mid, $tid)) { http_response_cod
 
 $ex = $pdo->prepare('SELECT COUNT(*) FROM likes WHERE from_id = :f AND to_id = :t');
 $ex->execute([':f' => $mid, ':t' => $tid]);
-if ((int)$ex->fetchColumn() > 0) {
+$already = (int)$ex->fetchColumn() > 0;
+// 新しいいいねは、最初のメッセージを送らない側（既定では女性）だけ。交際中はお休み
+if (!$already && (approach_can_send($me) || member_partner($pdo, $mid) !== null || member_partner($pdo, $tid) !== null)) {
+    app_set_flash(false, approach_can_send($me) ? '気になる方には、最初のメッセージを送ってみましょう。' : 'いまは、いいねを送れません（どちらかが交際中です）。');
+    header('Location: profile.php?id=' . $tid);
+    exit;
+}
+if ($already) {
     $pdo->prepare('DELETE FROM likes WHERE from_id = :f AND to_id = :t')->execute([':f' => $mid, ':t' => $tid]);
     app_set_flash(true, 'いいねを取り消しました。');
 } else {

@@ -13,6 +13,9 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     ini_set('session.use_strict_mode', '1');
 }
 
+// 時刻は日本時間（サーバーの設定が無い場合）
+if (!ini_get('date.timezone')) date_default_timezone_set('Asia/Tokyo');
+
 // DB接続情報
 define('DB_DSN',  getenv('DB_DSN')  ?: 'mysql:host=127.0.0.1;dbname=amagumo;charset=utf8mb4');
 define('DB_USER', getenv('DB_USER') ?: 'root');

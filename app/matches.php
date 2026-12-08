@@ -26,14 +26,15 @@ app_head('マッチ', $me, 'matches');
 <h1>マッチした相手</h1>
 <?php app_flash(); ?>
 <?php if (!$list): ?>
-    <div class="card"><p class="sub">まだマッチはありません。気になる人に「いいね」を送ってみましょう。</p></div>
+    <div class="card"><p class="sub">まだマッチはありません。<?= approach_can_send($me) ? '気になる方のプロフィールから、最初のメッセージを送ってみましょう。' : '届いたメッセージに返信すると、マッチが成立します。' ?></p></div>
 <?php endif; ?>
 <?php foreach ($list as $c): ?>
     <a class="card" href="chat.php?with=<?= (int)$c['id'] ?>">
         <div class="row" style="align-items:center">
             <?= app_avatar((string)$c['nickname'], (int)$c['id']) ?>
             <div style="flex:1;min-width:0">
-                <div class="name"><?= h($c['nickname']) ?><?= (int)$c['unread'] > 0 ? '<span class="dot">' . (int)$c['unread'] . '</span>' : '' ?></div>
+<?php $pr = pair_get($pdo, $mid, (int)$c['id']); $lbl = pair_status_label((string)$pr['status']); ?>
+                <div class="name"><?= h($c['nickname']) ?><?php if ($lbl !== ''): ?><span class="pick"><?= h($lbl) ?></span><?php endif; ?><?= (int)$c['unread'] > 0 ? '<span class="dot">' . (int)$c['unread'] . '</span>' : '' ?></div>
                 <div class="meta"><?= h($c['age_range']) ?>・<?= h($c['area']) ?></div>
                 <div class="bio" style="margin-top:.2rem"><?= $c['last_body'] !== null ? h(mb_strimwidth((string)$c['last_body'], 0, 60, '…')) : '<span class="sub">まだメッセージはありません</span>' ?></div>
             </div>

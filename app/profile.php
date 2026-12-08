@@ -30,6 +30,15 @@ $pick = $pk->fetch();
 
 $traits    = json_decode((string)$t['traits'], true) ?: [];
 $strengths = array_slice((array)($traits['strengths'] ?? []), 0, 3);
+$rating    = member_rating($pdo, $tid, $t);
+
+// 最初のメッセージ（自分→相手、相手→自分）と、どちらかが交際中か
+$ap_out    = approach_between($pdo, $mid, $tid);
+$ap_in     = approach_between($pdo, $tid, $mid);
+$can_send  = approach_can_send($me);
+$i_taken   = member_partner($pdo, $mid) !== null;
+$they_taken = !$matched && member_partner($pdo, $tid) !== null;
+$draft     = (string)($_SESSION['approach_draft'][$tid] ?? '');
 
 app_head($t['nickname'], $me);
 ?>
@@ -41,6 +50,7 @@ app_head($t['nickname'], $me);
         <div>
             <div class="name" style="font-size:1.15rem"><?= h($t['nickname']) ?><?php if ($pick): ?><span class="pick">AIイチオシ</span><?php endif; ?></div>
             <div class="meta"><?= h($t['age_range']) ?>・<?= h($t['area']) ?></div>
+            <div style="margin:.25rem 0"><?= rating_badges($rating, true) ?></div>
 <?php if ($matched): ?><span class="tag">マッチ成立</span><?php elseif ($liked_me): ?><span class="tag">あなたにいいね</span><?php endif; ?>
         </div>
     </div>
@@ -60,14 +70,38 @@ app_head($t['nickname'], $me);
 </div>
 
 <?php if ($matched): ?>
-    <a class="btn full" href="chat.php?with=<?= $tid ?>">メッセージを送る</a>
+    <a class="btn full" href="chat.php?with=<?= $tid ?>">トークをひらく</a>
+<?php elseif ($i_taken || $they_taken): ?>
+    <div class="hint"><?= $i_taken ? '交際中のため、新しい方とのマッチはお休みしています。' : 'この方は、いまは新しいメッセージを受け付けていません。' ?></div>
+<?php elseif ($ap_in && $ap_in['status'] === 'pending'): ?>
+    <div class="panel">
+        <h2><?= h($t['nickname']) ?>さんから、メッセージが届いています</h2>
+        <div class="bio" style="white-space:pre-wrap;margin-top:0"><?= h($ap_in['body']) ?></div>
+        <a class="btn full" style="margin-top:.7rem" href="inbox.php#ap<?= (int)$ap_in['id'] ?>">返信するか決める</a>
+    </div>
+<?php elseif ($ap_out): ?>
+    <div class="panel">
+        <h2>送った最初のメッセージ</h2>
+        <div class="bio" style="white-space:pre-wrap;margin-top:0"><?= h($ap_out['body']) ?></div>
+        <p class="sub" style="margin-top:.5rem"><?= ['pending' => 'お返事を待っています。お相手が返信すると、マッチが成立します。', 'accepted' => 'マッチが成立しました。', 'declined' => '今回はご縁がありませんでした。'][$ap_out['status']] ?? '' ?></p>
+    </div>
+<?php elseif ($can_send): ?>
+    <form class="panel" method="post" action="approach.php">
+        <h2>最初のメッセージを送る</h2>
+        <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
+        <input type="hidden" name="action" value="send">
+        <input type="hidden" name="to" value="<?= $tid ?>">
+        <textarea name="body" rows="4" minlength="<?= APPROACH_MIN_CHARS ?>" maxlength="<?= APPROACH_MAX_CHARS ?>" required placeholder="プロフィールで気になったことに触れて、<?= APPROACH_MIN_CHARS ?>〜<?= APPROACH_MAX_CHARS ?>文字で書いてみましょう"><?= h($draft) ?></textarea>
+        <div class="hint">お相手は、あなたの「学びLv.」と、はれるから見た魅力を見ながら、このメッセージに返信するか決めます。返信があると、マッチが成立します。1日に<?= APPROACH_DAILY_MAX ?>人まで送れます。</div>
+        <button class="btn full" type="submit" style="margin-top:.7rem">送る</button>
+    </form>
 <?php else: ?>
     <form method="post" action="like.php">
         <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
         <input type="hidden" name="to" value="<?= $tid ?>">
         <button class="btn full <?= $liked ? 'ghost' : '' ?>" type="submit"><?= $liked ? 'いいねを取り消す' : 'いいね' ?></button>
     </form>
-    <p class="sub" style="margin-top:.6rem;text-align:center">おたがいにいいねすると、メッセージが送れるようになります。</p>
+    <p class="sub" style="margin-top:.6rem;text-align:center">いいねを送ると、お相手に「あなたに興味があります」と伝わります。お相手からメッセージが届いたら、返信するとマッチが成立します。</p>
 <?php endif; ?>
 
 <div style="display:flex;gap:1.2rem;justify-content:center;margin-top:1.6rem">

@@ -56,11 +56,16 @@ if ($action === 'fetch') {
     );
     $st->execute([':after' => $after, ':a' => $mid, ':b' => $other, ':b2' => $other, ':a2' => $mid]);
     $msgs = $st->fetchAll();
+    // はれるが同席して書いたメッセージ
+    [$pa, $pb] = pair_ids($mid, $other);
+    $hs = $pdo->prepare('SELECT id, body, created_at FROM hareru_posts WHERE a_id = :a AND b_id = :b AND id > :h ORDER BY id');
+    $hs->execute([':a' => $pa, ':b' => $pb, ':h' => (int)($_GET['hafter'] ?? 0)]);
+    $hareru = array_map(fn($p) => ['id' => (int)$p['id'], 'hareru' => true, 'mine' => false, 'body' => $p['body'], 'created' => substr((string)$p['created_at'], 11, 5)], $hs->fetchAll());
     if ($msgs) {
         $pdo->prepare('UPDATE messages SET read_at = NOW() WHERE from_id = :o AND to_id = :m AND read_at IS NULL')
             ->execute([':o' => $other, ':m' => $mid]);
     }
-    echo json_encode(['messages' => array_map($row, $msgs)]);
+    echo json_encode(['messages' => array_map($row, $msgs), 'hareru' => $hareru]);
     exit;
 }
 

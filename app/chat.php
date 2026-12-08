@@ -27,6 +27,23 @@ $st->execute([':a' => $mid, ':b' => $tid, ':b2' => $tid, ':a2' => $mid]);
 $msgs = $st->fetchAll();
 $last_id = $msgs ? (int)end($msgs)['id'] : 0;
 
+// はれるが同席して書いたメッセージを、時刻の順に混ぜる
+[$pa, $pb] = pair_ids($mid, $tid);
+$since = $msgs ? (string)$msgs[0]['created_at'] : '1970-01-01 00:00:00';   // 読み込んだメッセージより前の、はれるの発言は出さない
+$st = $pdo->prepare('SELECT * FROM (SELECT * FROM hareru_posts WHERE a_id = :a AND b_id = :b AND created_at >= :s ORDER BY id DESC LIMIT 50) x ORDER BY id');
+$st->execute([':a' => $pa, ':b' => $pb, ':s' => $since]);
+$hposts = $st->fetchAll();
+$last_hid = $hposts ? (int)end($hposts)['id'] : 0;
+$timeline = [];
+foreach ($msgs as $m)   $timeline[] = ['t' => (string)$m['created_at'], 'k' => 'm' . str_pad((string)$m['id'], 10, '0', STR_PAD_LEFT), 'm' => $m];
+foreach ($hposts as $p) $timeline[] = ['t' => (string)$p['created_at'], 'k' => 'h' . str_pad((string)$p['id'], 10, '0', STR_PAD_LEFT), 'h' => $p];
+usort($timeline, fn($x, $y) => [$x['t'], $x['k']] <=> [$y['t'], $y['k']]);
+
+$pair = pair_get($pdo, $mid, $tid);
+[$h_mine, $h_theirs] = pair_hareru($pair, $mid);
+$dates = dates_for_pair($pdo, $mid, $tid);
+$rel = (string)$pair['status'];
+
 app_head($t['nickname'], $me, 'matches');
 ?>
 <style>
@@ -35,13 +52,15 @@ app_head($t['nickname'], $me, 'matches');
 .msg.theirs { align-self: flex-start; background: #fff; border-radius: 0 14px 14px 14px; box-shadow: 0 1px 6px rgba(60,30,120,.1); }
 .msg.mine { align-self: flex-end; background: linear-gradient(135deg,#667eea,#764ba2); color: #fff; border-radius: 14px 0 14px 14px; }
 .msg small { display: block; font-size: .65rem; opacity: .6; margin-top: .15rem; }
+.msg.hareru { align-self: center; max-width: 88%; background: #fff8e6; color: #5a4520; border: 1px solid #f3e2b5; border-radius: 14px; }
+.msg.hareru b { display: block; font-size: .72rem; color: #b07a1c; margin-bottom: .1rem; }
 .compose { position: sticky; bottom: 0; background: #f1eefb; padding: .6rem 0 .8rem; display: flex; gap: .6rem; }
 .compose textarea { min-height: 44px; max-height: 120px; resize: none; }
 </style>
 <a class="sub" href="matches.php">← マッチ一覧</a>
 <div class="row" style="align-items:center;margin-top:.5rem">
     <?= app_avatar((string)$t['nickname'], $tid, 44) ?>
-    <div style="flex:1;min-width:0"><div class="name"><?= h($t['nickname']) ?></div><div class="meta"><?= h($t['age_range']) ?>・<?= h($t['area']) ?></div></div>
+    <div style="flex:1;min-width:0"><div class="name"><?= h($t['nickname']) ?><?php if ($rel !== 'none'): ?><span class="pick"><?= h(pair_status_label($rel)) ?></span><?php endif; ?></div><div class="meta"><?= h($t['age_range']) ?>・<?= h($t['area']) ?></div></div>
     <button type="button" class="hr-open" id="hrOpen">
         <span class="hr-bust sm"><span class="inner">
             <img src="../assessment/img/backhair.webp" alt=""><img src="../assessment/img/base.webp" alt="">
@@ -59,11 +78,15 @@ app_head($t['nickname'], $me, 'matches');
         <button type="submit" class="sub" style="background:none;border:none;cursor:pointer;font-family:inherit;text-decoration:underline">ブロックする</button>
     </form>
 </div>
+<?php app_flash(); ?>
+<?php include __DIR__ . '/room_panels.php'; ?>
 <div class="thread" id="thread">
-<?php if (!$msgs): ?><p class="sub" id="empty">最初のメッセージを送ってみましょう。</p><?php endif; ?>
-<?php foreach ($msgs as $m): ?>
+<?php if (!$timeline): ?><p class="sub" id="empty">最初のメッセージを送ってみましょう。</p><?php endif; ?>
+<?php foreach ($timeline as $e): if (isset($e['m'])): $m = $e['m']; ?>
     <div class="msg <?= (int)$m['from_id'] === $mid ? 'mine' : 'theirs' ?>"><?= h($m['body']) ?><small><?= h(substr((string)$m['created_at'], 11, 5)) ?></small></div>
-<?php endforeach; ?>
+<?php else: $p = $e['h']; ?>
+    <div class="msg hareru"><b>はれる</b><?= h($p['body']) ?><small><?= h(substr((string)$p['created_at'], 11, 5)) ?></small></div>
+<?php endif; endforeach; ?>
 </div>
 <form class="compose" id="form">
     <textarea id="body" rows="1" maxlength="1000" placeholder="メッセージを入力…" required></textarea>
@@ -76,16 +99,19 @@ const body   = document.getElementById('body');
 const csrf   = <?= json_encode(app_csrf()) ?>;
 const withId = <?= (int)$tid ?>;
 let lastId   = <?= $last_id ?>;
+let lastHid  = <?= $last_hid ?>;
 
 const seen = new Set();
 
 function add(m) {
-    if (seen.has(m.id)) return;
-    seen.add(m.id);
+    const key = (m.hareru ? 'h' : 'm') + m.id;
+    if (seen.has(key)) return;
+    seen.add(key);
     const e = document.getElementById('empty'); if (e) e.remove();
     const d = document.createElement('div');
-    d.className = 'msg ' + (m.mine ? 'mine' : 'theirs');
-    d.textContent = m.body;
+    d.className = 'msg ' + (m.hareru ? 'hareru' : (m.mine ? 'mine' : 'theirs'));
+    if (m.hareru) { const b = document.createElement('b'); b.textContent = 'はれる'; d.appendChild(b); }
+    d.appendChild(document.createTextNode(m.body));
     const s = document.createElement('small'); s.textContent = m.created; d.appendChild(s);
     thread.appendChild(d);
     window.scrollTo(0, document.body.scrollHeight);
@@ -115,8 +141,12 @@ form.addEventListener('submit', async ev => {
 
 async function poll() {
     try {
-        const r = await fetch('api.php?action=fetch&with=' + withId + '&after=' + lastId);
-        if (r.ok) (await r.json()).messages.forEach(m => { add(m); lastId = Math.max(lastId, m.id); });
+        const r = await fetch('api.php?action=fetch&with=' + withId + '&after=' + lastId + '&hafter=' + lastHid);
+        if (r.ok) {
+            const j = await r.json();
+            j.messages.forEach(m => { add(m); lastId = Math.max(lastId, m.id); });
+            (j.hareru || []).forEach(m => { add(m); lastHid = Math.max(lastHid, m.id); });
+        }
     } catch (e) {}
 }
 setInterval(poll, 4000);
@@ -164,8 +194,14 @@ window.scrollTo(0, document.body.scrollHeight);
     </div>
     <div class="hr-notice">相談すると、あなたとお相手のこれまでのやり取り（直近の一部）と、お相手のプロフィールを、AI（はれる）が読みます。</div>
     <div class="hr-quick">
+<?php if ($rel === 'none'): ?>
         <button type="button" data-act="opener">最初の一言を考える</button>
         <button type="button" data-act="questions">会う前の質問を3つ</button>
+        <button type="button" data-act="date">デートの行き先の案</button>
+<?php else: ?>
+        <button type="button" data-act="couple">ふたりの関係を相談</button>
+        <button type="button" data-act="date">次のデートの案</button>
+<?php endif; ?>
     </div>
     <div class="hr-list" id="hrList">
         <div class="hr-msg ai">返事に迷ったり、何を話せばいいか分からなかったりしたら、気軽に話しかけてね。上のボタンで、すぐに案も出せるよ。</div>

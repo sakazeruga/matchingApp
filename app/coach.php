@@ -21,7 +21,7 @@ app_verify_csrf();
 
 $other  = (int)($_POST['with'] ?? 0);
 $action = (string)($_POST['action'] ?? '');
-if (!$other || $other === $mid || !in_array($action, ['opener', 'questions', 'chat'], true)) coach_fail(400, 'invalid');
+if (!$other || $other === $mid || !in_array($action, ['opener', 'questions', 'chat', 'couple', 'date'], true)) coach_fail(400, 'invalid');
 if (!app_is_match($pdo, $mid, $other)) coach_fail(403, 'not_matched');
 
 $st = $pdo->prepare('SELECT m.bio, m.seeking, m.age_range, m.area, m.traits, m.suspended, a.nickname FROM members m JOIN applicants a ON a.id = m.applicant_id WHERE m.applicant_id = :id');
@@ -48,6 +48,16 @@ $traits    = json_decode((string)$p['traits'], true) ?: [];
 $strengths = implode('／', array_slice((array)($traits['strengths'] ?? []), 0, 3));
 
 $mine = mb_substr((string)$me['bio'], 0, 300);
+
+// ふたりの関係と、最近のデート（交際後の相談でも使う）
+$pair_row = pair_get($pdo, $mid, $other);
+$rel_label = pair_status_label((string)$pair_row['status']);
+$rel_line  = $rel_label !== '' ? "ふたりは{$rel_label}です（" . substr((string)$pair_row['status_at'], 0, 10) . 'から）。交際後の関係づくりの相談にも乗ります。' : 'ふたりはマッチしたところで、まだ交際はしていません。';
+$date_lines = [];
+foreach (dates_for_pair($pdo, $mid, $other, 3) as $d) {
+    $date_lines[] = date_label((string)$d['starts_at']) . '／' . $d['place'] . '（' . ($d['status'] === 'agreed' ? '決定' : '提案中') . '）';
+}
+$dates_text = $date_lines ? implode("\n", $date_lines) : '（まだありません）';
 $nick = $me['nickname'];
 $pn   = $p['nickname'];
 
@@ -71,6 +81,11 @@ $system = <<<SYS
 望む相手: {$p['seeking']}
 魅力: {$strengths}
 
+【ふたりの関係】
+{$rel_line}
+デートの約束：
+{$dates_text}
+
 【これまでのやり取り（古い順）】
 {$talk}
 SYS;
@@ -80,6 +95,12 @@ if ($action === 'opener') {
     $contents = [['role' => 'user', 'parts' => [['text' => $user]]]];
 } elseif ($action === 'questions') {
     $user = "会う前に聞いておくと良い質問を、3つ、番号つきで出して。お相手のプロフィールと、ここまでの会話に合わせて、価値観・関係の進め方・安心して会えるか、が自然に分かるものにして。1つ60字以内。";
+    $contents = [['role' => 'user', 'parts' => [['text' => $user]]]];
+} elseif ($action === 'couple') {
+    $user = "ふたりの関係を、もっと良くするためにできることを聞きたい。最近のやり取りから、うまくいっている点を1つと、すれ違いが起きそうな点を1つ、やさしく教えて。最後に、今週ためせる小さな行動を1つ。";
+    $contents = [['role' => 'user', 'parts' => [['text' => $user]]]];
+} elseif ($action === 'date') {
+    $user = "次のデートの行き先と過ごし方の案を3つ、番号つきで出して。ふたりのプロフィールと会話に合わせて、はじめてなら人の多い昼間の場所、2時間くらいで終われるものにして。1つ60字以内。";
     $contents = [['role' => 'user', 'parts' => [['text' => $user]]]];
 } else {
     $msg = trim((string)($_POST['message'] ?? ''));

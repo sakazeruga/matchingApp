@@ -29,18 +29,22 @@ if (($stale || $manual) && time() >= (int)($_SESSION['picks_retry_after'] ?? 0))
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { header('Location: index.php'); exit; }
 
 // 異性の会員一覧（イチオシ → 新着順）
-$sql = 'SELECT m.applicant_id AS id, a.nickname, m.age_range, m.area, m.bio,
+$partner = member_partner($pdo, $mid);
+$sql = 'SELECT m.applicant_id AS id, a.nickname, m.age_range, m.area, m.bio, m.traits,
                p.score AS pick_score, p.reason AS pick_reason,
                (SELECT COUNT(*) FROM likes l WHERE l.from_id = :me1 AND l.to_id = m.applicant_id) AS liked,
-               (SELECT COUNT(*) FROM likes l WHERE l.from_id = m.applicant_id AND l.to_id = :me2) AS liked_me
+               (SELECT COUNT(*) FROM likes l WHERE l.from_id = m.applicant_id AND l.to_id = :me2) AS liked_me,
+               (SELECT x.status FROM approaches x WHERE x.from_id = :me5 AND x.to_id = m.applicant_id) AS ap_out,
+               (SELECT x.status FROM approaches x WHERE x.from_id = m.applicant_id AND x.to_id = :me6) AS ap_in
         FROM members m
         JOIN applicants a ON a.id = m.applicant_id
         LEFT JOIN ai_picks p ON p.target_id = m.applicant_id AND p.member_id = :me3
-        WHERE a.gender <> :g AND m.applicant_id <> :me4 AND m.suspended = 0' . app_hidden_sql($pdo, $mid, 'm.applicant_id') . '
-        ORDER BY (p.score IS NULL), p.score DESC, m.created_at DESC';
+        WHERE a.gender <> :g AND m.applicant_id <> :me4 AND m.suspended = 0' . app_hidden_sql($pdo, $mid, 'm.applicant_id') . app_taken_sql($pdo, $mid, 'm.applicant_id') . '
+        ORDER BY (p.score IS NULL), p.score DESC, m.created_at DESC
+        LIMIT 60';
 $st = $pdo->prepare($sql);
-$st->execute([':me1' => $mid, ':me2' => $mid, ':me3' => $mid, ':me4' => $mid, ':g' => $me['gender']]);
-$list = $st->fetchAll();
+$st->execute([':me1' => $mid, ':me2' => $mid, ':me3' => $mid, ':me4' => $mid, ':me5' => $mid, ':me6' => $mid, ':g' => $me['gender']]);
+$list = $partner === null ? $st->fetchAll() : [];
 
 app_head('ホーム', $me, 'home');
 ?>
@@ -52,7 +56,9 @@ app_head('ホーム', $me, 'home');
     <span class="sub">はれるが、あなたとの相性で選んでいます（顔写真はありません）</span>
 </form>
 
-<?php if (!$list): ?>
+<?php if ($partner !== null): ?>
+    <div class="card"><p class="sub">交際中のため、新しい出会いはお休みしています。お相手とのトークは「マッチ」から開けます。</p></div>
+<?php elseif (!$list): ?>
     <div class="card"><p class="sub">まだ表示できる会員がいません。新しい会員が登録されるまで、お待ちください。</p></div>
 <?php endif; ?>
 <?php foreach ($list as $c): ?>
@@ -62,10 +68,13 @@ app_head('ホーム', $me, 'home');
             <div style="flex:1;min-width:0">
                 <div class="name"><?= h($c['nickname']) ?><?php if ($c['pick_score'] !== null): ?><span class="pick">AIイチオシ</span><?php endif; ?></div>
                 <div class="meta"><?= h($c['age_range']) ?>・<?= h($c['area']) ?></div>
-                <div>
+                <div style="margin-top:.2rem">
+                    <?= rating_badges(member_rating($pdo, (int)$c['id'], $c)) ?>
 <?php if ((int)$c['liked'] && (int)$c['liked_me']): ?><span class="tag">マッチ成立</span>
+<?php elseif ($c['ap_in'] === 'pending'): ?><span class="tag">メッセージが届いています</span>
+<?php elseif ($c['ap_out'] === 'pending'): ?><span class="tag">お返事待ち</span>
 <?php elseif ((int)$c['liked']): ?><span class="tag">いいね済み</span>
-<?php elseif ((int)$c['liked_me']): ?><span class="tag">あなたにいいね</span><?php endif; ?>
+<?php elseif ((int)$c['liked_me']): ?><span class="tag">あなたに興味あり</span><?php endif; ?>
                 </div>
                 <div class="bio"><?= h(mb_strimwidth((string)$c['bio'], 0, 100, '…')) ?></div>
 <?php if ($c['pick_reason']): ?>

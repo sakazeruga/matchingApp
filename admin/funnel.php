@@ -43,8 +43,12 @@ $stages[] = ['AI対話を終えた', funnel_count($pdo, "SELECT COUNT(DISTINCT a
 $stages[] = ['審査に合格', funnel_count($pdo, "SELECT COUNT(*) FROM applicants a JOIN screening s ON s.applicant_id = a.id WHERE s.stage IN ('passed','registered'){$where}", $params), '本登録に進める人'];
 $stages[] = ['本登録', funnel_count($pdo, "SELECT COUNT(*) FROM applicants a JOIN members m ON m.applicant_id = a.id WHERE 1=1{$where}", $params), '会員アプリを使える人'];
 $stages[] = ['いいねを送った', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN likes l ON l.from_id = a.id WHERE 1=1{$where}", $params), '1回でも送った会員'];
+$stages[] = ['最初のメッセージを受け取った', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN approaches ap ON ap.to_id = a.id WHERE 1=1{$where}", $params), '返信するか決める側'];
 $stages[] = ['マッチした', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN likes l1 ON l1.from_id = a.id JOIN likes l2 ON l2.from_id = l1.to_id AND l2.to_id = l1.from_id WHERE 1=1{$where}", $params), 'お互いにいいねした相手がいる会員'];
 $stages[] = ['メッセージを送った', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN messages msg ON msg.from_id = a.id WHERE 1=1{$where}", $params), '1通でも送った会員'];
+$stages[] = ['デートの約束が決まった', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN dates d ON (d.a_id = a.id OR d.b_id = a.id) AND d.status = 'agreed' WHERE 1=1{$where}", $params), '約束が1つでも決まった会員'];
+$stages[] = ['交際中・成婚', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN pairs p ON (p.a_id = a.id OR p.b_id = a.id) AND p.status IN ('dating','married') WHERE 1=1{$where}", $params), 'ふたりとも確かめた交際・成婚'];
+$stages[] = ['成婚', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN pairs p ON (p.a_id = a.id OR p.b_id = a.id) AND p.status = 'married' WHERE 1=1{$where}", $params), ''];
 
 // 審査の途中で止まっている人の内訳
 $stage_labels = [
