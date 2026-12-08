@@ -2,8 +2,7 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/config.php';
 require_once __DIR__ . '/ScoringEngine.php';
-
-if (session_status() === PHP_SESSION_NONE) session_start();
+require_once __DIR__ . '/flow_lib.php';
 
 const PER_PAGE = 8;
 
@@ -15,6 +14,7 @@ if (!$applicant_id || !in_array($type, ['love_score', 'cute_score'], true)) {
     header('Location: index.php');
     exit;
 }
+flow_require_applicant($applicant_id);
 
 $engine   = new ScoringEngine($type);
 $sess_key = "assessment_{$type}_{$applicant_id}";

@@ -6,6 +6,13 @@ if (file_exists(__DIR__ . '/config.local.php')) {
     require_once __DIR__ . '/config.local.php';
 }
 
+// セッション Cookie を JavaScript から読めないようにし、HTTPS でだけ送る
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    $https = (($_SERVER['HTTPS'] ?? '') !== '' && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'secure' => $https, 'samesite' => 'Lax']);
+    ini_set('session.use_strict_mode', '1');
+}
+
 // DB接続情報
 define('DB_DSN',  getenv('DB_DSN')  ?: 'mysql:host=127.0.0.1;dbname=amagumo;charset=utf8mb4');
 define('DB_USER', getenv('DB_USER') ?: 'root');
@@ -72,7 +79,8 @@ define('MULTI_SEP', '｜');
 
 function is_debug_nick(string $nickname): bool
 {
-    return DEBUG_NICK_PREFIX !== '' && str_starts_with($nickname, DEBUG_NICK_PREFIX);
+    // 管理画面にログインしている人だけが使える（プレフィックスを知っていれば誰でも制限を外せてしまうため）
+    return DEBUG_NICK_PREFIX !== '' && str_starts_with($nickname, DEBUG_NICK_PREFIX) && !empty($_SESSION['admin_logged_in']);
 }
 
 /** 保存済みの回答を、選択肢ごとの配列に分解する（単一回答なら要素1つ） */

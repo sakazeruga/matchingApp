@@ -1,12 +1,8 @@
 <?php
 declare(strict_types=1);
-ini_set('display_errors', '1');
-ini_set('display_startup_errors', '1');
-error_reporting(E_ALL);
 require_once dirname(__DIR__) . '/config.php';
 require_once __DIR__ . '/ScoringEngine.php';
-
-if (session_status() === PHP_SESSION_NONE) session_start();
+require_once __DIR__ . '/flow_lib.php';
 
 // applicant_id を GET パラメータで受け取る（将来はログインセッションから取得）
 $applicant_id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
@@ -14,6 +10,7 @@ if (!$applicant_id) {
     http_response_code(400);
     exit('申請IDが必要です。');
 }
+flow_require_applicant($applicant_id);
 
 // 既に完了済みのセッションがあるか確認
 $pdo = get_pdo();

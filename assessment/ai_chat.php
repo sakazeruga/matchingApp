@@ -238,9 +238,17 @@ function do_finalize(PDO $pdo, int $id, array $scr, array $history, array $in): 
     return 'flow.php?id=' . $id;
 }
 
+// AJAX 用の CSRF トークン（使い捨てにしない。会話中に何度も送るため）
+if (empty($_SESSION['chat_csrf'])) $_SESSION['chat_csrf'] = bin2hex(random_bytes(24));
+
 // AJAX リクエスト処理
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
+    if (!hash_equals($_SESSION['chat_csrf'], (string)($_POST['ctoken'] ?? ''))) {
+        http_response_code(403);
+        echo json_encode(['error' => 'csrf']);
+        exit;
+    }
 
     $action   = $_POST['action'] ?? 'message';
     $user_msg = trim($_POST['message'] ?? '');
@@ -586,6 +594,7 @@ const input    = document.getElementById('userInput');
 const sendBtn  = document.getElementById('sendBtn');
 const typing   = document.getElementById('typing');
 const pageUrl  = location.href.split('?')[0] + location.search;
+const chatToken = <?= json_encode($_SESSION['chat_csrf']) ?>;
 
 let member = <?= json_encode($init_status, JSON_UNESCAPED_UNICODE) ?>;
 const planPill  = document.getElementById('planPill');
@@ -874,7 +883,7 @@ async function callApi(params) {
     const res  = await fetch(pageUrl, {
         method:  'POST',
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body:    new URLSearchParams(debugOn ? {...params, debug: '1'} : params).toString(),
+        body:    new URLSearchParams(debugOn ? {...params, ctoken: chatToken, debug: '1'} : {...params, ctoken: chatToken}).toString(),
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();

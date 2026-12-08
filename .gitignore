@@ -10,3 +10,4 @@ Thumbs.db
 # デプロイ
 deploy.local.ps1
 .deploy_state.json
+data/ratelimit/

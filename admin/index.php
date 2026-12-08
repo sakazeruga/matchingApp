@@ -111,7 +111,7 @@ unset($_SESSION['flash']);
 <body>
 <div class="topbar">
     <h1>雨雲はれる 管理画面</h1>
-    <div><a href="rejections.php" style="margin-right:1.2rem">落選理由</a><a href="reports.php" style="margin-right:1.2rem">通報</a><a href="password.php" style="margin-right:1.2rem">パスワード変更</a><a href="logout.php">ログアウト</a></div>
+    <div><a href="funnel.php" style="margin-right:1.2rem">段階ごとの人数</a><a href="rejections.php" style="margin-right:1.2rem">落選理由</a><a href="reports.php" style="margin-right:1.2rem">通報</a><a href="password.php" style="margin-right:1.2rem">パスワード変更</a><a href="logout.php">ログアウト</a></div>
 </div>
 <div class="container">
     <?php if ($flash): ?>

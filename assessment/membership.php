@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
 
+// デモIDは、管理画面にログインしている人だけが使える（誰でも使えると、デモ会員の乗っ取りやリセットができてしまう）
 function member_demo(int $id): ?array
 {
+    if (empty($_SESSION['admin_logged_in'])) return null;
     return MEMBER_DEMO[$id] ?? null;
 }
 
@@ -32,7 +34,7 @@ function member_status(string $plan, string $band, bool $paid, int $turn, int $t
     $browser  = $band === 'high' && !$paid;   // 有料会員になったら、スコア帯に関わらず Gemini の音声
     $free_tts = !$paid && $band !== 'high';
     $next = $browser ? [] : array_keys(tts_pick_models($paid));
-    $want_debug = isset($_GET['debug']) || ($_POST['debug'] ?? '') === '1';
+    $want_debug = !empty($_SESSION['admin_logged_in']) && (isset($_GET['debug']) || ($_POST['debug'] ?? '') === '1');
     return [
         'plan'      => $plan,
         'turn'      => $turn,

@@ -6,6 +6,11 @@ Options -Indexes
     Require all denied
 </FilesMatch>
 
+# 一度きりの作業用スクリプト（_xxx_once.php など）は、サーバーに残っていても開けないようにする
+<FilesMatch "^_.*\.php$">
+    Require all denied
+</FilesMatch>
+
 # .env 系ファイルへのアクセス禁止
 <FilesMatch "^\.env">
     Require all denied

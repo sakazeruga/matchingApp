@@ -20,6 +20,11 @@ $stmt = $pdo->prepare(
 $stmt->execute([':sid' => $session_id]);
 $session = $stmt->fetch();
 if (!$session) { header('Location: index.php'); exit; }
+// 本人（申請したブラウザ）か管理者だけが見られる
+if ((int)($_SESSION['applicant_id'] ?? 0) !== (int)$session['applicant_id'] && empty($_SESSION['admin_logged_in'])) {
+    http_response_code(403);
+    exit('このページは、申請したご本人のブラウザからのみ開けます。');
+}
 
 $stmt = $pdo->prepare(
     "SELECT category_code, category_score, total_score, has_warning, warning_details

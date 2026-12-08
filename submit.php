@@ -180,6 +180,7 @@ try {
 if ($status === 'rejected') {
     header('Location: rejected.php');
 } else {
+    session_regenerate_id(true);
     $_SESSION['applicant_id'] = $applicant_id;
     header('Location: assessment/flow.php?id=' . $applicant_id);
 }
