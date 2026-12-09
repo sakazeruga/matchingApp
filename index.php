@@ -131,7 +131,7 @@ $token = csrf_token();
     <h1>雨雲はれる — 入会審査（仮登録）</h1>
     <div class="intro">
         <p>安心して出会える場にするために、申し込む方全員に同じ質問をしています。</p>
-        <p>正解はありません。いまの自分にいちばん近いものを選んでください。所要時間は5分ほどです。</p>
+        <p>正解はありません。いまの自分にいちばん近いものを選んでください。ここでは3分ほどで答えられる質問だけを伺います。</p>
         <p>回答は審査のためだけに使い、ほかの会員には公開しません。</p>
     </div>
 
@@ -168,58 +168,11 @@ $token = csrf_token();
             </p>
         </div>
 
-        <!-- 設問ループ -->
-        <?php $qn = 0; foreach (questions_in_order() as $qid => $q): $qn++; ?>
-        <?php if ($qid === QUESTION_SENSITIVE_FROM): ?>
-        <div class="section-note">
-            <p class="section-title">ここからは、恋人や周りの人との関係の持ち方についての質問です</p>
-            <p>誰もが安心して過ごせる場にするための、大切な質問です。過去のつらい経験に触れる質問もあります。あてはまるものを、そのまま選んでください。</p>
-        </div>
-        <?php endif; ?>
-        <div class="field">
-            <label class="field-label">
-                <span class="q-num">Q<?= $qn ?></span>
-                <?= h($q['text']) ?><span class="required">*</span>
-            </label>
-
-            <?php if ($q['type'] === 'choice' && !empty($q['multi'])): ?>
-                <p style="font-size:.78rem;color:#999;margin:-.2rem 0 .5rem">当てはまるものを、<?= (int)$q['multi'] ?>つまで選べます。</p>
-                <div class="radio-group multi-group" data-max="<?= (int)$q['multi'] ?>" data-exclusive="<?= h(json_encode($q['exclusive'] ?? [], JSON_UNESCAPED_UNICODE)) ?>">
-                    <?php foreach ($q['options'] as $option): ?>
-                    <label>
-                        <input type="checkbox"
-                               name="q<?= $qid ?>[]"
-                               value="<?= h($option) ?>">
-                        <span><?= h($option) ?></span>
-                    </label>
-                    <?php endforeach; ?>
-                </div>
-
-            <?php elseif ($q['type'] === 'choice'): ?>
-                <div class="radio-group">
-                    <?php foreach ($q['options'] as $option): ?>
-                    <label>
-                        <input type="radio"
-                               name="q<?= $qid ?>"
-                               value="<?= h($option) ?>"
-                               required>
-                        <span><?= h($option) ?></span>
-                    </label>
-                    <?php endforeach; ?>
-                </div>
-
-            <?php else: ?>
-                <textarea name="q<?= $qid ?>"
-                          rows="4"
-                          maxlength="1000"
-                          required
-                          placeholder="自由にお書きください（1000文字以内）"></textarea>
-            <?php endif; ?>
-        </div>
-        <?php endforeach; ?>
+        <!-- 設問（重い質問は、仮登録のあとのページで聞く） -->
+        <?php render_questions(questions_first()); ?>
 
         <p class="note before-submit">事実と異なる回答が分かった場合は、登録をお断りしたり、取り消したりすることがあります。<br>送信したあとは内容を変えられないので、送る前に一度見直してください。</p>
-        <button type="submit">審査を申し込む</button>
+        <button type="submit">仮登録する</button>
     </form>
 </div>
 <script>

@@ -16,7 +16,7 @@ if (!empty($_SESSION['admin_logged_in'])) {
 $error = '';
 
 // 失敗回数の制限（IPごとに、15分で5回まで。ブラウザを変えても回避できないよう、サーバー側に記録する）
-$fail_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'amagumo_admin_fail_' . hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? '')) . '.json';
+$fail_file = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'amagumo_admin_fail_' . hash('sha256', client_ip()) . '.json';
 $fails = [];
 if (is_file($fail_file)) {
     $fails = array_values(array_filter((array)json_decode((string)@file_get_contents($fail_file), true), fn($t) => time() - (int)$t < 900));

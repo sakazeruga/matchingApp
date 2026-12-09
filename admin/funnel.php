@@ -37,6 +37,8 @@ $base = "FROM applicants a WHERE 1=1{$where}";
 
 $stages = [];
 $stages[] = ['仮登録', funnel_count($pdo, "SELECT COUNT(*) {$base}", $params), 'フォームを送った人'];
+$later_q = implode(',', array_map('intval', QUESTIONS_LATER));
+$stages[] = ['残りの質問に答えた', funnel_count($pdo, "SELECT COUNT(*) FROM applicants a WHERE (SELECT COUNT(DISTINCT rs.question_id) FROM responses rs WHERE rs.applicant_id = a.id AND rs.question_id IN ({$later_q})) = " . count(QUESTIONS_LATER) . "{$where}", $params), '仮登録のあとのページ（関係の持ち方の質問）まで答えた人'];
 $stages[] = ['一次審査を通過', funnel_count($pdo, "SELECT COUNT(*) FROM applicants a JOIN results r ON r.applicant_id = a.id WHERE r.status = 'approved'{$where}", $params), '管理画面で承認した人'];
 $stages[] = ['診断を終えた', funnel_count($pdo, "SELECT COUNT(*) FROM applicants a JOIN screening s ON s.applicant_id = a.id WHERE s.stage <> 'assessment'{$where}", $params), '女性は診断なしでAI対話から始まるため、ここに含まれる'];
 $stages[] = ['AI対話を終えた', funnel_count($pdo, "SELECT COUNT(DISTINCT a.id) FROM applicants a JOIN ai_reports r ON r.applicant_id = a.id WHERE 1=1{$where}", $params), 'A・B・Cの判定が出た人'];

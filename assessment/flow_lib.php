@@ -13,6 +13,22 @@ function flow_require_applicant(int $id): void
         http_response_code(403);
         exit('このページは、申請したご本人のブラウザからのみ開けます。');
     }
+    // 仮登録のあとの質問（関係の持ち方）に答えるまでは、先へ進めない
+    if (basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'more.php' && flow_needs_more(get_pdo(), $id)) {
+        header('Location: more.php?id=' . $id);
+        exit;
+    }
+}
+
+/** 仮登録のあとで聞く質問に、まだ答えていないか */
+function flow_needs_more(PDO $pdo, int $id): bool
+{
+    $ids = array_map('intval', QUESTIONS_LATER);
+    if (!$ids) return false;
+    $in = implode(',', $ids);
+    $st = $pdo->prepare("SELECT COUNT(DISTINCT question_id) FROM responses WHERE applicant_id = :id AND question_id IN ({$in})");
+    $st->execute([':id' => $id]);
+    return (int)$st->fetchColumn() < count($ids);
 }
 
 // 進行状況を取得（無ければ作る）。性別・ニックネームも一緒に返す

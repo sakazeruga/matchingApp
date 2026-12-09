@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/screening_ai.php';
 
 // POST のみ受け付ける
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -42,70 +43,25 @@ if (!in_array($gender, ['male', 'female'], true)) {
     exit('性別が選択されていません。');
 }
 
-$answers = [];   // [question_id => answer_string]
-foreach (QUESTIONS as $qid => $q) {
-    $key = 'q' . $qid;
-    if ($q['type'] === 'choice' && !empty($q['multi'])) {
-        $picked = $_POST[$key] ?? [];
-        $picked = is_array($picked) ? array_values(array_unique(array_map(fn($v) => trim((string)$v), $picked))) : [];
-        if (!$picked) {
-            http_response_code(400);
-            exit('未回答の設問があります。');
-        }
-        foreach ($picked as $p) {
-            if (!in_array($p, $q['options'], true)) {
-                http_response_code(400);
-                exit('不正な選択肢が送信されました。');
-            }
-        }
-        if (count($picked) > (int)$q['multi']) {
-            http_response_code(400);
-            exit('Q' . $qid . 'は、' . (int)$q['multi'] . 'つまで選べます。');
-        }
-        if (count($picked) > 1 && array_intersect($picked, $q['exclusive'] ?? [])) {
-            http_response_code(400);
-            exit('Q' . $qid . 'の「' . implode('」「', $q['exclusive']) . '」は、ほかの選択肢と同時に選べません。');
-        }
-        $answers[$qid] = implode(MULTI_SEP, $picked);
-        continue;
-    }
-    $val = trim((string)($_POST[$key] ?? ''));
-    if ($val === '') {
-        http_response_code(400);
-        exit('未回答の設問があります。');
-    }
-    if ($q['type'] === 'choice' && !in_array($val, $q['options'], true)) {
-        http_response_code(400);
-        exit('不正な選択肢が送信されました。');
-    }
-    if ($q['type'] === 'text' && mb_strlen($val) > 1000) {
-        http_response_code(400);
-        exit('回答が長すぎます。');
-    }
-    $answers[$qid] = $val;
+// 仮登録では軽い質問だけ聞く（重い質問は assessment/more.php で）
+$first = questions_first();
+$answers = collect_answers($first, $_POST);
+if (is_string($answers)) {
+    http_response_code(400);
+    exit($answers);
 }
 
 // ────────────────────────────────────────────
 // 2. 禁忌肢チェック（選択肢問題）
 // ────────────────────────────────────────────
-$reject_reason = null;
-foreach (QUESTIONS as $qid => $q) {
-    if ($q['type'] !== 'choice') {
-        continue;
-    }
-    $hit = array_values(array_intersect(answer_parts($answers[$qid]), $q['banned']));
-    if ($hit) {
-        $reject_reason = mb_strimwidth('Q' . $qid . '：' . implode(' / ', $hit), 0, 96, '…');
-        break;
-    }
-}
+$reject_reason = banned_reason($first, $answers);
 
 // ────────────────────────────────────────────
 // 3. Gemini APIスクリーニング（禁忌なしの場合のみ）
 // ────────────────────────────────────────────
 if ($reject_reason === null) {
     $text_answers = [];
-    foreach (QUESTIONS as $qid => $q) {
+    foreach ($first as $qid => $q) {
         if ($q['type'] === 'text') {
             $text_answers[] = 'Q' . $qid . '「' . $q['text'] . '」' . "\n" . $answers[$qid];
         }
@@ -182,36 +138,6 @@ if ($status === 'rejected') {
 } else {
     session_regenerate_id(true);
     $_SESSION['applicant_id'] = $applicant_id;
-    header('Location: assessment/flow.php?id=' . $applicant_id);
+    header('Location: assessment/more.php?id=' . $applicant_id);
 }
 exit;
-
-// ────────────────────────────────────────────
-// AIスクリーニング（llm.php 経由）
-// 戻り値: ['flagged' => bool, 'reason' => string] | null（エラー時）
-// ────────────────────────────────────────────
-function call_screening(string $text): ?array
-{
-    $system_instruction =
-        "以下の文章に、女性蔑視・暴力的・性的に不適切な内容が含まれるか判定してください。\n" .
-        "次の記述も、暴力的として flagged にしてください: 怒りの場面で、暴力・威圧・怒鳴る・物に当たる・無視する・" .
-        "行動の制限や監視などで、相手を従わせたことを、肯定・正当化している、または悪びれず述べている記述。\n" .
-        "ただし、自分が被害を受けた経験（怖かった、本音を言えなかった、離れられなかった等）を述べているだけの文章や、" .
-        "怒りを感じたあとに反省・工夫を述べている文章は、flagged にしないでください。判断に迷う場合は false にしてください。\n" .
-        "JSONのみ返してください。\n" .
-        '{"flagged": true/false, "reason": "理由（flaggedがtrueの場合のみ。必ず日本語で書く）"}';
-
-    $r = llm_call($system_instruction, [['role' => 'user', 'parts' => [['text' => $text]]]], 300, true, 20);
-    if (isset($r['error'])) {
-        error_log('screening: ' . $r['error']);
-        return null;
-    }
-
-    $clean = preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($r['text']));
-    $result = json_decode($clean, true);
-    if (!is_array($result) || !isset($result['flagged']) || !is_bool($result['flagged'])) {
-        error_log('screening: invalid result: ' . mb_substr($clean, 0, 200));
-        return null;
-    }
-    return $result;
-}

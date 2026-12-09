@@ -38,7 +38,7 @@ $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     app_verify_csrf();
     $email  = trim((string)($_POST['email'] ?? ''));
-    $ip_key = 'ip:' . (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip_key = 'ip:' . client_ip();
     $em_key = 'email:' . mb_strtolower($email);
     // 10分のあいだに、同じIPから20回、同じメールアドレスに5回失敗したら止める
     if (count(login_fails($ip_key, 600)) >= 20 || count(login_fails($em_key, 600)) >= 5) {

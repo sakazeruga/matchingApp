@@ -86,6 +86,42 @@ function is_debug_nick(string $nickname): bool
     return DEBUG_NICK_PREFIX !== '' && str_starts_with($nickname, DEBUG_NICK_PREFIX) && !empty($_SESSION['admin_logged_in']);
 }
 
+/**
+ * 利用者のIPアドレス。yuriera.com（Cloudflare の Worker）経由のときは、
+ * 送り元が Cloudflare のアドレスである場合に限り、Worker が付けた X-Client-IP を使う。
+ */
+function client_ip(): string
+{
+    $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    $fwd = trim((string)($_SERVER['HTTP_X_CLIENT_IP'] ?? ''));
+    if ($fwd === '' || !filter_var($fwd, FILTER_VALIDATE_IP) || !is_cloudflare_ip($remote)) return $remote;
+    return $fwd;
+}
+
+function is_cloudflare_ip(string $ip): bool
+{
+    // https://www.cloudflare.com/ips/
+    $v4 = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+           '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+           '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22'];
+    $v6 = ['2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+           '2a06:98c0::/29', '2c0f:f248::/32'];
+    $bin = @inet_pton($ip);
+    if ($bin === false) return false;
+    foreach (strlen($bin) === 4 ? $v4 : $v6 as $cidr) {
+        [$net, $bits] = explode('/', $cidr);
+        $nb = inet_pton($net);
+        $bits = (int)$bits;
+        $bytes = intdiv($bits, 8);
+        if (substr($bin, 0, $bytes) !== substr($nb, 0, $bytes)) continue;
+        $rem = $bits % 8;
+        if ($rem === 0) return true;
+        $mask = (0xFF << (8 - $rem)) & 0xFF;
+        if ((ord($bin[$bytes]) & $mask) === (ord($nb[$bytes]) & $mask)) return true;
+    }
+    return false;
+}
+
 /** 保存済みの回答を、選択肢ごとの配列に分解する（単一回答なら要素1つ） */
 function answer_parts(string $answer): array
 {
@@ -224,8 +260,92 @@ define('QUESTIONS', [
 // フォームで見せる順番。ID は保存・採点・管理画面のつなぎに使うので変えない。
 // 答えやすい質問から始め、関係の持ち方（DV・支配の兆候）の質問は後半にまとめる。
 define('QUESTION_ORDER', [1, 2, 4, 3, 11, 6, 7, 9, 8, 10, 5, 12]);
-// この ID の前に「ここからは関係の持ち方の質問です」の区切りを出す
-define('QUESTION_SENSITIVE_FROM', 9);
+// 仮登録のあと、別ページ（assessment/more.php）で聞く質問。
+// 最初のフォームで重い質問を見て閉じてしまう人が多いため（PeopleAI 検証C・C2）、
+// メールアドレスを受け取ってから、関係の持ち方（DV・支配の兆候）を聞く。
+define('QUESTIONS_LATER', [9, 8, 10, 5, 12]);
+
+/** 仮登録フォームで聞く質問（表示順） */
+function questions_first(): array
+{
+    return array_diff_key(questions_in_order(), array_flip(QUESTIONS_LATER));
+}
+
+/** 仮登録のあとで聞く質問（表示順） */
+function questions_later(): array
+{
+    return array_intersect_key(questions_in_order(), array_flip(QUESTIONS_LATER));
+}
+
+/**
+ * POST から指定の質問の回答を集めて検証する。
+ * 戻り値: [qid => 保存用の文字列] か、エラー文（string）
+ */
+function collect_answers(array $questions, array $post): array|string
+{
+    $answers = [];
+    foreach ($questions as $qid => $q) {
+        $key = 'q' . $qid;
+        if ($q['type'] === 'choice' && !empty($q['multi'])) {
+            $picked = $post[$key] ?? [];
+            $picked = is_array($picked) ? array_values(array_unique(array_map(fn($v) => trim((string)$v), $picked))) : [];
+            if (!$picked) return '未回答の設問があります。';
+            foreach ($picked as $p) {
+                if (!in_array($p, $q['options'], true)) return '不正な選択肢が送信されました。';
+            }
+            if (count($picked) > (int)$q['multi']) return 'ひとつの設問で選べるのは、' . (int)$q['multi'] . 'つまでです。';
+            if (count($picked) > 1 && array_intersect($picked, $q['exclusive'] ?? [])) {
+                return '「' . implode('」「', $q['exclusive']) . '」は、ほかの選択肢と同時に選べません。';
+            }
+            $answers[$qid] = implode(MULTI_SEP, $picked);
+            continue;
+        }
+        $val = trim((string)($post[$key] ?? ''));
+        if ($val === '') return '未回答の設問があります。';
+        if ($q['type'] === 'choice' && !in_array($val, $q['options'], true)) return '不正な選択肢が送信されました。';
+        if ($q['type'] === 'text' && mb_strlen($val) > 1000) return '回答が長すぎます。';
+        $answers[$qid] = $val;
+    }
+    return $answers;
+}
+
+/** 禁忌肢に当たれば落選理由を返す */
+function banned_reason(array $questions, array $answers): ?string
+{
+    foreach ($questions as $qid => $q) {
+        if ($q['type'] !== 'choice' || !isset($answers[$qid])) continue;
+        $hit = array_values(array_intersect(answer_parts($answers[$qid]), $q['banned']));
+        if ($hit) return mb_strimwidth('Q' . $qid . '：' . implode(' / ', $hit), 0, 96, '…');
+    }
+    return null;
+}
+
+/** 設問の入力欄を出す（index.php と assessment/more.php で共有） */
+function render_questions(array $questions, int $start = 0): void
+{
+    $qn = $start;
+    foreach ($questions as $qid => $q) {
+        $qn++;
+        echo '<div class="field"><label class="field-label"><span class="q-num">Q' . $qn . '</span>' . h($q['text']) . '<span class="required">*</span></label>';
+        if ($q['type'] === 'choice' && !empty($q['multi'])) {
+            echo '<p style="font-size:.78rem;color:#999;margin:-.2rem 0 .5rem">当てはまるものを、' . (int)$q['multi'] . 'つまで選べます。</p>';
+            echo '<div class="radio-group multi-group" data-max="' . (int)$q['multi'] . '" data-exclusive="' . h(json_encode($q['exclusive'] ?? [], JSON_UNESCAPED_UNICODE)) . '">';
+            foreach ($q['options'] as $o) {
+                echo '<label><input type="checkbox" name="q' . $qid . '[]" value="' . h($o) . '"><span>' . h($o) . '</span></label>';
+            }
+            echo '</div>';
+        } elseif ($q['type'] === 'choice') {
+            echo '<div class="radio-group">';
+            foreach ($q['options'] as $o) {
+                echo '<label><input type="radio" name="q' . $qid . '" value="' . h($o) . '" required><span>' . h($o) . '</span></label>';
+            }
+            echo '</div>';
+        } else {
+            echo '<textarea name="q' . $qid . '" rows="4" maxlength="1000" required placeholder="自由にお書きください（1000文字以内）"></textarea>';
+        }
+        echo '</div>';
+    }
+}
 
 /** QUESTIONS を表示順に並べて返す（QUESTION_ORDER に無い ID は最後に足す） */
 function questions_in_order(): array
