@@ -5,6 +5,7 @@ require_once __DIR__ . '/lib.php';
 $pdo = get_pdo();
 $me  = app_require_login($pdo);
 $mid = (int)$me['applicant_id'];
+$partner = member_partner($pdo, $mid);
 
 // AIイチオシの更新（初回・24時間経過・手動更新）
 $st = $pdo->prepare('SELECT MAX(generated_at) FROM ai_picks WHERE member_id = :m');
@@ -21,7 +22,7 @@ if ($manual) {
         $_SESSION['picks_manual_at'] = time();
     }
 }
-if (($stale || $manual) && time() >= (int)($_SESSION['picks_retry_after'] ?? 0)) {
+if ($partner === null && ($stale || $manual) && time() >= (int)($_SESSION['picks_retry_after'] ?? 0)) {
     $ok = refresh_ai_picks($pdo, $me);
     if (!$ok) $_SESSION['picks_retry_after'] = time() + 300;
     if ($manual) app_set_flash($ok, $ok ? 'AIイチオシを更新しました。' : 'イチオシを作れませんでした。しばらくしてからもう一度お試しください。');
@@ -29,7 +30,6 @@ if (($stale || $manual) && time() >= (int)($_SESSION['picks_retry_after'] ?? 0))
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { header('Location: index.php'); exit; }
 
 // 異性の会員一覧（イチオシ → 新着順）
-$partner = member_partner($pdo, $mid);
 $sql = 'SELECT m.applicant_id AS id, a.nickname, m.age_range, m.area, m.bio, m.traits,
                p.score AS pick_score, p.reason AS pick_reason,
                (SELECT COUNT(*) FROM likes l WHERE l.from_id = :me1 AND l.to_id = m.applicant_id) AS liked,
@@ -50,11 +50,13 @@ app_head('ホーム', $me, 'home');
 ?>
 <h1><?= h($me['nickname']) ?>さん、こんにちは</h1>
 <?php app_flash(); ?>
+<?php if ($partner === null): ?>
 <form method="post" style="margin-bottom:.9rem;display:flex;gap:.6rem;align-items:center">
     <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
     <button class="btn ghost" type="submit">AIイチオシを更新</button>
     <span class="sub">はれるが、あなたとの相性で選んでいます（顔写真はありません）</span>
 </form>
+<?php endif; ?>
 
 <?php if ($partner !== null): ?>
     <div class="card"><p class="sub">交際中のため、新しい出会いはお休みしています。お相手とのトークは「マッチ」から開けます。</p></div>
