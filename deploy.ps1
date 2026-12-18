@@ -10,7 +10,7 @@ if (-not (Test-Path $conf)) { throw 'deploy.local.ps1 がありません（deplo
 if (-not $FtpPass) { throw 'deploy.local.ps1 に FtpPass が未設定です' }
 
 $exclude = @(
-    '^\.git/', '^\.gitignore$', '^\.env', '^README\.md$', '^deploy', '^\.deploy_state\.json$',
+    '^\.git/', '^\.gitignore$', '^\.claude/', '^\.env', '^README\.md$', '^deploy', '^\.deploy_state\.json$',
     '^tools/', '^exports/', '^docs/', '\.sql$', '^config\.local\.php$', '\.example$',
     '^assessment/(debug|test|gemini_check)\.php$', '^library\.html$'
 )
