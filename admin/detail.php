@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/flag_lib.php';
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$id) {
@@ -54,6 +55,29 @@ try {
     $ps = $pdo->prepare('SELECT round, step_no, title, passed, attempts FROM program_steps WHERE applicant_id = :id ORDER BY round, step_no');
     $ps->execute([':id' => $id]);
     $steps = $ps->fetchAll();
+} catch (Throwable $e) {
+    error_log('admin detail report error: ' . $e->getMessage());
+}
+
+// 診断の点数と要注意フラグ（種類ごとに最新の回）
+$assess = [];   // [type] => ['total'=>, 'at'=>, 'flags'=>[]]
+try {
+    $as = $pdo->prepare(
+        'SELECT assessment_type, session_id, total_score, has_warning, warning_details, calculated_at
+         FROM assessment_scores WHERE applicant_id = :id ORDER BY session_id'
+    );
+    $as->execute([':id' => $id]);
+    foreach ($as->fetchAll() as $a) {
+        $t = $a['assessment_type'];
+        if (!isset($assess[$t]) || $assess[$t]['session'] !== (int)$a['session_id']) {
+            $assess[$t] = [
+                'session' => (int)$a['session_id'],
+                'total'   => (float)$a['total_score'],
+                'at'      => (string)$a['calculated_at'],
+                'flags'   => (int)$a['has_warning'] === 1 ? flag_details($a['warning_details']) : [],
+            ];
+        }
+    }
 } catch (Throwable $e) {
     error_log('admin detail report error: ' . $e->getMessage());
 }
@@ -215,6 +239,35 @@ unset($_SESSION['flash']);
         <?php endif; ?>
         <?php else: ?>
         <p style="font-size:.88rem;color:#888">まだ審査の進行記録がありません。</p>
+        <?php endif; ?>
+    </div>
+
+    <!-- 診断の点数と要注意フラグ -->
+    <div class="card">
+        <h2>診断の点数と要注意フラグ</h2>
+        <?php if (!$assess): ?>
+        <p style="font-size:.88rem;color:#888">まだ診断の記録がありません。</p>
+        <?php else: ?>
+        <dl class="info-grid">
+            <?php foreach (['love_score' => '恋愛力スコア', 'cute_score' => 'かわいげスコア'] as $t => $label): ?>
+            <dt><?= h($label) ?></dt>
+            <dd><?= isset($assess[$t]) ? h(number_format($assess[$t]['total'], 1)) . '点（' . h($assess[$t]['at']) . '）' : '未回答' ?></dd>
+            <?php endforeach; ?>
+        </dl>
+        <?php $flags = array_merge($assess['love_score']['flags'] ?? [], $assess['cute_score']['flags'] ?? []); ?>
+        <?php if ($flags): ?>
+        <p style="font-size:.85rem;color:#922b21;margin:1rem 0 .6rem;font-weight:bold">要注意フラグ <?= count($flags) ?>件</p>
+        <?php foreach ($flags as $f): ?>
+        <div class="qa-item">
+            <div class="q-label" style="background:#c0392b"><?= h($f['kind'] . ' ' . $f['sub']) ?></div>
+            <div class="q-text"><?= h($f['text']) ?></div>
+            <div class="a-text" style="border-left-color:#c0392b"><?= h($f['answer'] !== '' ? $f['answer'] : '—') ?><?= $f['score'] !== '' ? '（' . h($f['score']) . '）' : '' ?></div>
+        </div>
+        <?php endforeach; ?>
+        <p style="font-size:.78rem;color:#888;line-height:1.6">自己認識の4問（K-1・K-2・K-4・K-5）と誠実性の2問（N-1・N-5）で、5段階の2以下を選ぶと付きます。「自己認識の客観性」の点数が30点未満のときも付きます。</p>
+        <?php else: ?>
+        <p style="font-size:.85rem;color:#27ae60;margin-top:.8rem">要注意フラグはありません。</p>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
 

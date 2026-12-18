@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/auth.php';
-require_once dirname(__DIR__) . '/assessment/questions.php';
+require_once __DIR__ . '/flag_lib.php';
 
 $allowed_statuses = ['', 'pending', 'approved', 'rejected'];
 $filter = $_GET['status'] ?? '';
@@ -58,7 +58,7 @@ $reports = [];   // [applicant_id] => ['grade'=>, 'round'=>, 'data'=>[]]
 $stages  = [];   // [applicant_id] => stage
 try {
     $rows = $pdo->query(
-        "SELECT applicant_id, assessment_type, session_id, category_code, category_score, total_score, has_warning
+        "SELECT applicant_id, assessment_type, session_id, category_code, category_score, total_score, has_warning, warning_details
          FROM assessment_scores ORDER BY session_id"
     )->fetchAll();
     foreach ($rows as $s) {
@@ -67,11 +67,17 @@ try {
         $sid  = (int)$s['session_id'];
         // 同じ種類を何度か受けていたら、最新のセッションだけを使う
         if (!isset($scores[$aid][$type]) || $scores[$aid][$type]['session'] < $sid) {
-            $scores[$aid][$type] = ['session' => $sid, 'total' => (float)$s['total_score'], 'warn' => false, 'cats' => []];
+            $scores[$aid][$type] = ['session' => $sid, 'total' => (float)$s['total_score'], 'warn' => false, 'cats' => [], 'flags' => []];
         }
         if ($scores[$aid][$type]['session'] === $sid) {
             $scores[$aid][$type]['cats'][$s['category_code']] = (float)$s['category_score'];
-            $scores[$aid][$type]['warn'] = $scores[$aid][$type]['warn'] || (int)$s['has_warning'] === 1;
+            if ((int)$s['has_warning'] === 1) {
+                $scores[$aid][$type]['warn'] = true;
+                // warning_details は同じセッションの全行に同じものが入っている
+                if (!$scores[$aid][$type]['flags']) {
+                    $scores[$aid][$type]['flags'] = flag_details($s['warning_details']);
+                }
+            }
         }
     }
 } catch (Throwable $e) {
@@ -183,6 +189,15 @@ function score_block(?array $s, string $type): string
         $lo = array_key_last($cats);
         $html .= '<div class="hilo">高：' . h(CATEGORY_LABELS[$hi] ?? $hi) . '<br>低：' . h(CATEGORY_LABELS[$lo] ?? $lo) . '</div>';
     }
+    if (!empty($s['flags'])) {
+        $html .= '<ul class="flags">';
+        foreach ($s['flags'] as $f) {
+            $full = $f['sub'] . '　' . $f['text'] . ($f['answer'] !== '' ? '　→ ' . $f['answer'] : '') . ($f['score'] !== '' ? '（' . $f['score'] . '）' : '');
+            $html .= '<li title="' . h($full) . '"><b>' . h($f['kind'] . ' ' . $f['sub']) . '</b> '
+                   . h($f['answer'] !== '' ? $f['answer'] : $f['text']) . '</li>';
+        }
+        $html .= '</ul>';
+    }
     return $html;
 }
 
@@ -254,6 +269,9 @@ unset($_SESSION['flash']);
         .bar.high i { background: #27ae60; }
         .bar.low i { background: #c0392b; }
         .hilo { font-size: .72rem; color: #666; line-height: 1.5; white-space: nowrap; }
+        .flags { list-style: none; margin-top: .35rem; font-size: .72rem; line-height: 1.5; color: #922b21; max-width: 220px; }
+        .flags li { border-left: 3px solid #c0392b; padding-left: .4rem; margin-top: .15rem; cursor: help; }
+        .flags b { white-space: nowrap; }
         .ai-head { white-space: nowrap; }
         .disc { font-size: .76rem; color: #666; margin-left: .3rem; }
         .summary { font-size: .8rem; color: #444; line-height: 1.55; margin-top: .3rem; max-width: 300px;
@@ -309,7 +327,7 @@ unset($_SESSION['flash']);
         </label>
         <label><input type="checkbox" name="warn" value="1" <?= $warn_only ? 'checked' : '' ?>> 要注意フラグのある人だけ</label>
         <button type="submit">表示</button>
-        <span class="hint">棒はカテゴリごとの点数（緑70点以上・赤40点未満）。棒にカーソルを置くと名前と点数が出ます。</span>
+        <span class="hint">棒はカテゴリごとの点数（緑70点以上・赤40点未満）。棒にカーソルを置くと名前と点数が出ます。赤い行は要注意フラグの内訳（カーソルを置くと設問の全文）。</span>
     </form>
 
     <?php if (empty($applicants)): ?>
