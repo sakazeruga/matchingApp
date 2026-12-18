@@ -193,8 +193,10 @@ function score_block(?array $s, string $type): string
         $html .= '<ul class="flags">';
         foreach ($s['flags'] as $f) {
             $full = $f['sub'] . '　' . $f['text'] . ($f['answer'] !== '' ? '　→ ' . $f['answer'] : '') . ($f['score'] !== '' ? '（' . $f['score'] . '）' : '');
-            $html .= '<li title="' . h($full) . '"><b>' . h($f['kind'] . ' ' . $f['sub']) . '</b> '
-                   . h($f['answer'] !== '' ? $f['answer'] : $f['text']) . '</li>';
+            $html .= '<li title="' . h($full) . '"><b>' . h($f['kind'] . ' ' . $f['sub']) . '</b>'
+                   . '<span class="fq">' . h($f['text']) . '</span>'
+                   . ($f['answer'] !== '' ? '<span class="fa">→ ' . h($f['answer']) . ($f['score'] !== '' ? '（' . h($f['score']) . '）' : '') . '</span>' : '')
+                   . '</li>';
         }
         $html .= '</ul>';
     }
@@ -269,9 +271,11 @@ unset($_SESSION['flash']);
         .bar.high i { background: #27ae60; }
         .bar.low i { background: #c0392b; }
         .hilo { font-size: .72rem; color: #666; line-height: 1.5; white-space: nowrap; }
-        .flags { list-style: none; margin-top: .35rem; font-size: .72rem; line-height: 1.5; color: #922b21; max-width: 220px; }
-        .flags li { border-left: 3px solid #c0392b; padding-left: .4rem; margin-top: .15rem; cursor: help; }
-        .flags b { white-space: nowrap; }
+        .flags { list-style: none; margin-top: .35rem; font-size: .72rem; line-height: 1.5; max-width: 260px; }
+        .flags li { border-left: 3px solid #c0392b; padding-left: .4rem; margin-top: .35rem; }
+        .flags b { display: block; color: #922b21; white-space: nowrap; }
+        .flags .fq { display: block; color: #444; }
+        .flags .fa { display: block; color: #922b21; font-weight: bold; }
         .ai-head { white-space: nowrap; }
         .disc { font-size: .76rem; color: #666; margin-left: .3rem; }
         .summary { font-size: .8rem; color: #444; line-height: 1.55; margin-top: .3rem; max-width: 300px;
@@ -327,7 +331,7 @@ unset($_SESSION['flash']);
         </label>
         <label><input type="checkbox" name="warn" value="1" <?= $warn_only ? 'checked' : '' ?>> 要注意フラグのある人だけ</label>
         <button type="submit">表示</button>
-        <span class="hint">棒はカテゴリごとの点数（緑70点以上・赤40点未満）。棒にカーソルを置くと名前と点数が出ます。赤い行は要注意フラグの内訳（カーソルを置くと設問の全文）。</span>
+        <span class="hint">棒はカテゴリごとの点数（緑70点以上・赤40点未満）。棒にカーソルを置くと名前と点数が出ます。赤い線の欄は要注意フラグの内訳（設問と、本人が選んだ答え）。</span>
     </form>
 
     <?php if (empty($applicants)): ?>
