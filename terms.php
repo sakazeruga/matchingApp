@@ -22,7 +22,7 @@ a { color: #2b6cb0; }
 <p>利用規約は、準備中です。</p>
 <p>ご紹介を受けて、仮登録をされる方には、公開できる状態になりしだい、ご案内します。それまでの間は、個人情報の扱いについて、<a href="privacy.php">プライバシーポリシー</a>をご覧ください。</p>
 <p>ご不明な点は、プライバシーポリシーに書いてある窓口へご連絡ください。</p>
-<p style="font-size:.8rem;color:#777;margin-top:2rem">運営：合同会社YURIERA</p>
+<p style="font-size:.8rem;color:#777;margin-top:2rem">運営：合同会社有里愛（ユリエラ）</p>
 </div>
 </body>
 </html>
