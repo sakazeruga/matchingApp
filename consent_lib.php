@@ -4,7 +4,7 @@ declare(strict_types=1);
 // 文言は LegalOfficer の案（docs: yuriera_consent_policy_event_terms_2026-12-19.md 第1章）に合わせている。
 // 文言や送り先を変えたときは、CONSENT_VERSION を新しくする（全員に取り直す）。
 
-const CONSENT_VERSION = '2026-12-19';
+const CONSENT_VERSION = '2026-12-19b';
 
 // 同意のチェック名 => DB の列名
 const CONSENT_FIELDS = [
@@ -47,7 +47,6 @@ function consent_record(PDO $pdo, int $applicant_id): void
 function consent_render(string $base = ''): void
 {
     $priv = h($base . 'privacy.php');
-    $terms = h($base . 'terms.php');
     ?>
 <div class="consent-box">
     <div class="consent-item">
@@ -57,7 +56,7 @@ function consent_render(string $base = ''): void
 
     <div class="consent-item">
         <label><input type="checkbox" name="consent_b" value="1" required>
-        <span><a href="<?= $terms ?>" target="_blank" rel="noopener">利用規約</a>と、<a href="<?= $priv ?>" target="_blank" rel="noopener">プライバシーポリシー</a>を読み、同意します。</span></label>
+        <span><a href="<?= $priv ?>" target="_blank" rel="noopener">プライバシーポリシー</a>を読み、同意します。（利用規約は準備中です。公開されたときに、あらためて同意をお願いします）</span></label>
     </div>
 
     <div class="consent-item">
@@ -70,6 +69,7 @@ function consent_render(string $base = ''): void
 
     <div class="consent-item">
         <p>審査の回答や、AI との対話の内容は、AI を動かすために、<b>米国にある事業者</b>（Cloudflare, Inc.、OpenAI, L.L.C.、Google LLC）のサービスに送られます。米国の個人情報の保護の制度は、日本と異なる場合があります（<a href="https://www.ppc.go.jp/" target="_blank" rel="noopener">個人情報保護委員会</a>）。送る内容と目的は、<a href="<?= $priv ?>" target="_blank" rel="noopener">プライバシーポリシー</a>に書いてあります。<br>
+        会員になったあと、AI への相談では、やりとりしている相手の会員のメッセージ・プロフィールの一部も、AI に送られることがあります（ご自身のメッセージ・プロフィールも、相手の会員の相談で、同じように送られることがあります）。<br>
         <b>この同意がないと、審査を受けられません。</b></p>
         <label><input type="checkbox" name="consent_d" value="1" required>
         <span>私の回答と対話の内容を、米国にある上の事業者に送ることに同意します。</span></label>

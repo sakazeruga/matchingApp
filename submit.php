@@ -41,10 +41,21 @@ if (!is_debug_nick(trim((string)($_POST['nickname'] ?? '')))) {   // 管理者�
     if ($code === '' || mb_strlen($code) > 64) {
         signup_back('合言葉を入力してください。ご紹介を受けた方だけが、お申し込みいただけます。');
     }
-    $cs = get_pdo()->prepare('SELECT id FROM invite_codes WHERE code = :c AND active = 1 LIMIT 1');
+    // 総当たりの防止：同じIPから、1時間に10回まちがえたら、1時間は受け付けない
+    $ip_hash = hash('sha256', client_ip());
+    $apdo = get_pdo();
+    $apdo->exec("DELETE FROM invite_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY");
+    $ac = $apdo->prepare("SELECT COUNT(*) FROM invite_attempts WHERE ip_hash = :h AND attempted_at > NOW() - INTERVAL 1 HOUR");
+    $ac->execute([':h' => $ip_hash]);
+    if ((int)$ac->fetchColumn() >= 10) {
+        http_response_code(429);
+        exit('合言葉のまちがいが続いたため、しばらく受け付けられません。1時間ほどしてから、もう一度お試しください。');
+    }
+    $cs = $apdo->prepare('SELECT id FROM invite_codes WHERE code = :c AND active = 1 LIMIT 1');
     $cs->execute([':c' => $code]);
     $found = $cs->fetchColumn();
     if ($found === false) {
+        $apdo->prepare('INSERT INTO invite_attempts (ip_hash) VALUES (:h)')->execute([':h' => $ip_hash]);
         signup_back('合言葉が違うか、使えなくなっています。お知らせした合言葉をもう一度ご確認ください。');
     }
     $invite_code_id = (int)$found;
