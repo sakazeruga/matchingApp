@@ -14,6 +14,7 @@ function api_fail(int $code, string $msg): never
 $pdo = get_pdo();
 $me  = app_member($pdo);
 if (!$me) api_fail(401, 'login');
+if (!consent_has($pdo, (int)$me['applicant_id'])) api_fail(403, 'consent');
 $mid = (int)$me['applicant_id'];
 
 $action = $_SERVER['REQUEST_METHOD'] === 'POST' ? (string)($_POST['action'] ?? '') : (string)($_GET['action'] ?? '');

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/assessment/flow_lib.php';   // llm_json など
+require_once dirname(__DIR__) . '/consent_lib.php';            // 同意の確認
 require_once __DIR__ . '/journey_lib.php';                     // 最初のメッセージ・はれる同席・デート・交際
 
 if (session_status() === PHP_SESSION_NONE) session_start();
@@ -75,6 +76,8 @@ function app_require_login(PDO $pdo): array
 {
     $m = app_member($pdo);
     if (!$m) { header('Location: login.php'); exit; }
+    // 同意の記録がない会員（同意の仕組みより前に登録した人など）は、同意するまで先へ進めない
+    if (!consent_has($pdo, (int)$m['applicant_id'])) { header('Location: ../consent.php?next=app'); exit; }
     return $m;
 }
 
@@ -169,6 +172,7 @@ label.lbl { display: block; font-weight: bold; font-size: .86rem; margin: .9rem 
 
 function app_foot(): void
 {
+    echo '<p style="text-align:center;font-size:.76rem;color:#999;margin:1.5rem 0 2rem"><a href="../privacy.php" style="color:#999">プライバシーポリシー</a> ／ <a href="../terms.php" style="color:#999">利用規約</a></p>' . "\n";
     echo "</div>\n</body>\n</html>\n";
 }
 

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/screening_ai.php';
+require_once __DIR__ . '/consent_lib.php';
 
 // POST のみ受け付ける
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -21,6 +22,36 @@ if (!is_debug_nick(trim((string)($_POST['nickname'] ?? '')))) {
 
 // CSRF 検証
 verify_csrf();
+
+// 入力に問題があるとき：何も保存せず、メッセージを付けて入力画面に戻す
+function signup_back(string $msg): never
+{
+    $_SESSION['signup_error'] = $msg;
+    header('Location: index.php');
+    exit;
+}
+
+// ────────────────────────────────────────────
+// 0. 招待コード（合言葉）と同意の確認（ここを通らなければ、何も保存しない）
+// ────────────────────────────────────────────
+$invite_code_id = null;
+if (!is_debug_nick(trim((string)($_POST['nickname'] ?? '')))) {   // 管理者のテスト用ニックネームは、合言葉なしで試せる
+    // 全角の英数字は半角にそろえ、前後の空白を取る（大文字小文字は DB 側で区別しない）
+    $code = trim(mb_convert_kana((string)($_POST['invite_code'] ?? ''), 'as'));
+    if ($code === '' || mb_strlen($code) > 64) {
+        signup_back('合言葉を入力してください。ご紹介を受けた方だけが、お申し込みいただけます。');
+    }
+    $cs = get_pdo()->prepare('SELECT id FROM invite_codes WHERE code = :c AND active = 1 LIMIT 1');
+    $cs->execute([':c' => $code]);
+    $found = $cs->fetchColumn();
+    if ($found === false) {
+        signup_back('合言葉が違うか、使えなくなっています。お知らせした合言葉をもう一度ご確認ください。');
+    }
+    $invite_code_id = (int)$found;
+}
+if (!consent_all_posted($_POST)) {
+    signup_back('同意の4つの項目すべてにチェックが必要です。同意いただけない場合は、お申し込みいただけません。');
+}
 
 // ────────────────────────────────────────────
 // 1. 入力値の取得・バリデーション
@@ -87,10 +118,16 @@ try {
 
     // applicants
     $stmt = $pdo->prepare(
-        'INSERT INTO applicants (nickname, email, gender, submitted_at) VALUES (:nickname, :email, :gender, NOW())'
+        'INSERT INTO applicants (nickname, email, gender, invite_code_id, submitted_at) VALUES (:nickname, :email, :gender, :ic, NOW())'
     );
-    $stmt->execute([':nickname' => $nickname, ':email' => $email, ':gender' => $gender]);
+    $stmt->execute([':nickname' => $nickname, ':email' => $email, ':gender' => $gender, ':ic' => $invite_code_id]);
     $applicant_id = (int)$pdo->lastInsertId();
+
+    // 同意の記録（版と日時）と、招待コードの使用回数
+    consent_record($pdo, $applicant_id);
+    if ($invite_code_id !== null) {
+        $pdo->prepare('UPDATE invite_codes SET used_count = used_count + 1 WHERE id = :id')->execute([':id' => $invite_code_id]);
+    }
 
     // responses
     $stmt = $pdo->prepare(

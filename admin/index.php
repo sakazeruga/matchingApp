@@ -24,6 +24,10 @@ if (!in_array($grade_filter, ['', 'A', 'B', 'C', 'none'], true)) {
     $grade_filter = '';
 }
 $warn_only = ($_GET['warn'] ?? '') === '1';
+$related_filter = $_GET['related'] ?? '';   // '' すべて／'only' 関係者だけ／'exclude' 関係者を除く
+if (!in_array($related_filter, ['', 'only', 'exclude'], true)) {
+    $related_filter = '';
+}
 
 $pdo = get_pdo();
 
@@ -38,7 +42,7 @@ foreach ($counts as $row) {
 $count_all = array_sum($count_map);
 
 // 一覧取得
-$sql = "SELECT a.id, a.nickname, a.email, a.submitted_at, r.status, av.verdict AS ai_verdict
+$sql = "SELECT a.id, a.nickname, a.email, a.submitted_at, a.is_related, a.member_approved, r.status, av.verdict AS ai_verdict
         FROM applicants a
         JOIN results r ON r.applicant_id = a.id
         LEFT JOIN ai_verdicts av ON av.applicant_id = a.id";
@@ -113,8 +117,10 @@ foreach ($applicants as &$row) {
 unset($row);
 
 // 絞り込み
-$applicants = array_values(array_filter($applicants, function (array $row) use ($grade_filter, $warn_only): bool {
+$applicants = array_values(array_filter($applicants, function (array $row) use ($grade_filter, $warn_only, $related_filter): bool {
     if ($warn_only && !$row['warn']) return false;
+    if ($related_filter === 'only' && !(int)$row['is_related']) return false;
+    if ($related_filter === 'exclude' && (int)$row['is_related']) return false;
     if ($grade_filter === 'none') return $row['grade'] === null;
     if ($grade_filter !== '' && $row['grade'] !== $grade_filter) return false;
     return true;
@@ -147,7 +153,7 @@ $status_labels = [
     'rejected' => ['label' => '否認済み', 'color' => '#c0392b'],
 ];
 $stage_labels = [
-    'assessment' => '査定中', 'dialog' => 'はれる対話中', 'passed' => '合格（本登録待ち）', 'gray' => '不合格B',
+    'assessment' => '査定中', 'dialog' => 'はれる対話中', 'passed' => '合格（承認・本登録待ち）', 'gray' => '不合格B',
     'out' => '不合格C', 'program' => '育成工程中', 'registered' => '本登録済み',
 ];
 $grade_colors   = ['A' => '#27ae60', 'B' => '#e67e22', 'C' => '#c0392b'];
@@ -156,9 +162,9 @@ $verdict_colors = ['入会推奨' => '#27ae60', '保留' => '#e67e22', '非推�
 // 今の条件を保ったままリンクを作る
 function list_url(array $change): string
 {
-    global $filter, $sort, $grade_filter, $warn_only;
+    global $filter, $sort, $grade_filter, $warn_only, $related_filter;
     $q = array_merge(
-        ['status' => $filter, 'sort' => $sort, 'grade' => $grade_filter, 'warn' => $warn_only ? '1' : ''],
+        ['status' => $filter, 'sort' => $sort, 'grade' => $grade_filter, 'warn' => $warn_only ? '1' : '', 'related' => $related_filter],
         $change
     );
     $q = array_filter($q, fn($v) => $v !== '' && $v !== 'date');
@@ -289,7 +295,7 @@ unset($_SESSION['flash']);
 <body>
 <div class="topbar">
     <h1>雨雲はれる 管理画面</h1>
-    <div><a href="funnel.php" style="margin-right:1.2rem">段階ごとの人数</a><a href="rejections.php" style="margin-right:1.2rem">落選理由</a><a href="reports.php" style="margin-right:1.2rem">通報</a><a href="password.php" style="margin-right:1.2rem">パスワード変更</a><a href="logout.php">ログアウト</a></div>
+    <div><a href="funnel.php" style="margin-right:1.2rem">段階ごとの人数</a><a href="invites.php" style="margin-right:1.2rem">招待コード</a><a href="rejections.php" style="margin-right:1.2rem">落選理由</a><a href="reports.php" style="margin-right:1.2rem">通報</a><a href="password.php" style="margin-right:1.2rem">パスワード変更</a><a href="logout.php">ログアウト</a></div>
 </div>
 <div class="container">
     <?php if ($flash): ?>
@@ -329,6 +335,13 @@ unset($_SESSION['flash']);
                 <option value="none" <?= $grade_filter === 'none' ? 'selected' : '' ?>>まだ判定なし</option>
             </select>
         </label>
+        <label>関係者
+            <select name="related">
+                <option value="">すべて</option>
+                <option value="only" <?= $related_filter === 'only' ? 'selected' : '' ?>>関係者だけ</option>
+                <option value="exclude" <?= $related_filter === 'exclude' ? 'selected' : '' ?>>関係者を除く</option>
+            </select>
+        </label>
         <label><input type="checkbox" name="warn" value="1" <?= $warn_only ? 'checked' : '' ?>> 要注意フラグのある人だけ</label>
         <button type="submit">表示</button>
         <span class="hint">棒はカテゴリごとの点数（緑70点以上・赤40点未満）。棒にカーソルを置くと名前と点数が出ます。赤い線の欄は要注意フラグの内訳（設問と、本人が選んだ答え）。</span>
@@ -362,11 +375,13 @@ unset($_SESSION['flash']);
         ?>
             <tr>
                 <td><?= h((string)$row['id']) ?></td>
-                <td><?= h($row['nickname']) ?><span class="email"><?= h($row['email']) ?></span></td>
+                <td><?= h($row['nickname']) ?><?php if ((int)$row['is_related']): ?> <span class="badge" style="background:#8e6bbf">関係者</span><?php endif; ?><span class="email"><?= h($row['email']) ?></span></td>
                 <td style="white-space:nowrap"><?= h($row['submitted_at']) ?></td>
                 <td>
                     <span class="badge" style="background:<?= $s['color'] ?>"><?= h($s['label']) ?></span>
                     <?php if ($row['stage']): ?><span class="stage"><?= h($stage_labels[$row['stage']] ?? $row['stage']) ?></span><?php endif; ?>
+                    <?php if ($row['stage'] === 'passed' && !(int)$row['member_approved']): ?><span class="badge" style="background:#e67e22;margin-top:.3rem">承認待ち</span><?php endif; ?>
+                    <?php if ((int)$row['member_approved'] && $row['stage'] !== 'registered'): ?><span class="stage" style="color:#27ae60">本登録を承認済み</span><?php endif; ?>
                 </td>
                 <td><?= score_block($row['love'], 'love_score') ?></td>
                 <td><?= score_block($row['cute'], 'cute_score') ?></td>

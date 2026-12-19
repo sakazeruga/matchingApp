@@ -13,9 +13,11 @@ $pdo = get_pdo();
 
 $stmt = $pdo->prepare(
     "SELECT a.id, a.nickname, a.email, a.submitted_at,
+            a.is_related, a.member_approved, a.member_approved_at, ic.code AS invite_code,
             r.status, r.reject_reason, r.created_at AS result_at
      FROM applicants a
      JOIN results r ON r.applicant_id = a.id
+     LEFT JOIN invite_codes ic ON ic.id = a.invite_code_id
      WHERE a.id = :id"
 );
 $stmt->execute([':id' => $id]);
@@ -195,6 +197,18 @@ unset($_SESSION['flash']);
             <dd><?= h($applicant['email']) ?></dd>
             <dt>申請日時</dt>
             <dd><?= h($applicant['submitted_at']) ?></dd>
+            <dt>使った合言葉</dt>
+            <dd><?= $applicant['invite_code'] !== null ? '<code>' . h($applicant['invite_code']) . '</code>' : '（記録なし）' ?></dd>
+            <dt>関係者</dt>
+            <dd>
+                <form method="post" action="applicant_flags.php" style="display:flex;gap:.8rem;align-items:center">
+                    <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
+                    <input type="hidden" name="applicant_id" value="<?= (int)$id ?>">
+                    <input type="hidden" name="action" value="set_related">
+                    <label><input type="checkbox" name="is_related" value="1" <?= (int)$applicant['is_related'] ? 'checked' : '' ?>> 関係者（運営の身内・協力者など）</label>
+                    <button class="btn" type="submit" style="padding:.25rem .8rem;font-size:.82rem;background:#2c3e50;color:#fff">保存</button>
+                </form>
+            </dd>
             <dt>ステータス</dt>
             <dd>
                 <span class="badge" style="background:<?= $sl['color'] ?>">
@@ -239,6 +253,41 @@ unset($_SESSION['flash']);
         <?php endif; ?>
         <?php else: ?>
         <p style="font-size:.88rem;color:#888">まだ審査の進行記録がありません。</p>
+        <?php endif; ?>
+    </div>
+
+    <!-- 本登録の承認（招待制：承認するまで、本人は会員になれない） -->
+    <div class="card">
+        <h2>本登録の承認</h2>
+        <?php $stg = $screening['stage'] ?? ''; ?>
+        <?php if ((int)$applicant['member_approved'] === 1): ?>
+        <p style="font-size:.9rem;margin-bottom:.8rem"><span class="badge" style="background:#27ae60">承認済み</span>
+            <span style="font-size:.82rem;color:#666;margin-left:.5rem"><?= h((string)$applicant['member_approved_at']) ?></span></p>
+        <?php if ($stg !== 'registered'): ?>
+        <form method="post" action="applicant_flags.php" onsubmit="return confirm('承認を取り消しますか？')">
+            <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
+            <input type="hidden" name="applicant_id" value="<?= (int)$id ?>">
+            <input type="hidden" name="action" value="revoke_member">
+            <button class="btn btn-reject" type="submit">承認を取り消す</button>
+        </form>
+        <?php else: ?>
+        <p style="font-size:.82rem;color:#888">本登録は済んでいます。</p>
+        <?php endif; ?>
+        <?php elseif (in_array($stg, ['passed', 'gray', 'program'], true)): ?>
+        <p style="margin-bottom:.8rem"><span class="badge" style="background:#e67e22">承認待ち</span></p>
+        <p style="font-size:.85rem;color:#555;line-height:1.7;margin-bottom:.8rem">
+            <?php if ($stg === 'passed'): ?>診断に通っています（判定A）。承認すると、本人が本登録に進めます。
+            <?php else: ?>診断は B のままです。承認すると、運営の判断で「合格（本登録待ち）」に進め、本人が本登録に進めます。<?php endif; ?>
+        </p>
+        <form method="post" action="applicant_flags.php"
+              onsubmit="return confirm('<?= $stg === 'passed' ? '本登録を承認しますか？' : '判定Bですが、運営の判断で承認し、本登録に進めます。よろしいですか？' ?>')">
+            <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
+            <input type="hidden" name="applicant_id" value="<?= (int)$id ?>">
+            <input type="hidden" name="action" value="approve_member">
+            <button class="btn btn-approve" type="submit">本登録を承認する</button>
+        </form>
+        <?php else: ?>
+        <p style="font-size:.85rem;color:#888">診断が終わっていない、または不合格（C）のため、承認の対象ではありません。</p>
         <?php endif; ?>
     </div>
 

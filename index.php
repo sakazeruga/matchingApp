@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/consent_lib.php';
 
 $token = csrf_token();
+$signup_error = (string)($_SESSION['signup_error'] ?? '');
+unset($_SESSION['signup_error']);
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -118,6 +121,8 @@ $token = csrf_token();
             transition: background .15s;
         }
         button[type="submit"]:hover { background: #357abd; }
+        .err-box { background: #fff0ee; color: #a8321f; border-radius: 8px; padding: .7rem 1rem; font-size: .9rem; line-height: 1.6; margin-bottom: 1.4rem; }
+<?= consent_css() ?>
         .note {
             font-size: .78rem;
             color: #999;
@@ -133,10 +138,22 @@ $token = csrf_token();
         <p>安心して出会える場にするために、申し込む方全員に同じ質問をしています。</p>
         <p>正解はありません。いまの自分にいちばん近いものを選んでください。ここでは3分ほどで答えられる質問だけを伺います。</p>
         <p>回答は審査のためだけに使い、ほかの会員には公開しません。</p>
+        <p>このサービスは、ご紹介を受けた方だけが使えます。お知らせした「合言葉」が必要です。</p>
+        <p>自由に書く欄には、他の人の名前や連絡先を書かないでください。</p>
     </div>
+
+<?php if ($signup_error !== ''): ?>
+    <div class="err-box"><?= h($signup_error) ?></div>
+<?php endif; ?>
 
     <form method="post" action="submit.php">
         <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
+
+        <!-- 合言葉（招待コード） -->
+        <div class="field">
+            <label class="field-label" for="invite_code">合言葉（招待コード）<span class="required">*</span></label>
+            <input type="text" id="invite_code" name="invite_code" maxlength="64" required autocomplete="off" placeholder="お知らせした合言葉">
+        </div>
 
         <!-- 性別 -->
         <div class="field">
@@ -170,6 +187,9 @@ $token = csrf_token();
 
         <!-- 設問（重い質問は、仮登録のあとのページで聞く） -->
         <?php render_questions(questions_first()); ?>
+
+        <!-- 同意（A〜D。すべて必須） -->
+        <?php consent_render(''); ?>
 
         <p class="note before-submit">事実と異なる回答が分かった場合は、登録をお断りしたり、取り消したりすることがあります。<br>送信したあとは内容を変えられないので、送る前に一度見直してください。</p>
         <button type="submit">仮登録する</button>

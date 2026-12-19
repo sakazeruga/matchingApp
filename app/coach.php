@@ -14,6 +14,7 @@ function coach_fail(int $code, string $msg): never
 $pdo = get_pdo();
 $me  = app_member($pdo);
 if (!$me) coach_fail(401, 'login');
+if (!consent_has($pdo, (int)$me['applicant_id'])) coach_fail(403, 'consent');
 $mid = (int)$me['applicant_id'];
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') coach_fail(405, 'method');

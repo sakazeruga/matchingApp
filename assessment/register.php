@@ -14,6 +14,24 @@ if ($s['stage'] !== 'passed') {
     exit;
 }
 
+// 招待制：診断に通っても、運営が管理画面で承認するまで、会員は作らない（デモIDは対象外）
+$ap = $pdo->prepare('SELECT member_approved FROM applicants WHERE id = :id');
+$ap->execute([':id' => $id]);
+if ((int)$ap->fetchColumn() !== 1 && !member_demo($id)) {
+    ui_head('承認待ち');
+    ?>
+<div class="card">
+    <span class="badge" style="background:#e67e22">承認待ち</span>
+    <h1>診断は、ここまで完了しました</h1>
+    <p><?= h($s['nickname']) ?>さん、診断お疲れさまでした。本登録は、運営の承認が済んでからになります。</p>
+    <p>承認ができたら、このページから本登録に進めます。しばらくしてから、<b>同じブラウザで</b>このページをもう一度開いてください。</p>
+    <a class="btn-sub" href="register.php?id=<?= (int)$id ?>">もう一度確認する</a>
+</div>
+<?php
+    ui_foot();
+    exit;
+}
+
 $report  = latest_report($pdo, $id);
 $data    = $report['data'] ?? [];
 $profile = $data['profile'] ?? [];

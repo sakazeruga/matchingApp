@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/config.php';
 require_once __DIR__ . '/membership.php';
+require_once dirname(__DIR__) . '/consent_lib.php';
 
 if (session_status() === PHP_SESSION_NONE) session_start();
 
@@ -12,6 +13,12 @@ function flow_require_applicant(int $id): void
     if ((int)($_SESSION['applicant_id'] ?? 0) !== $id) {
         http_response_code(403);
         exit('このページは、申請したご本人のブラウザからのみ開けます。');
+    }
+    // 同意の記録がない申請者（同意の仕組みより前に申し込んだ人）は、同意するまで審査に進めない
+    if (!consent_has(get_pdo(), $id)) {
+        if ($_SERVER['REQUEST_METHOD'] === 'GET') { header('Location: ../consent.php?next=flow'); exit; }
+        http_response_code(403);
+        exit('同意が必要です。');
     }
     // 仮登録のあとの質問（関係の持ち方）に答えるまでは、先へ進めない
     if (basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'more.php' && flow_needs_more(get_pdo(), $id)) {

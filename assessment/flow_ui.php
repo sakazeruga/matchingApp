@@ -52,6 +52,7 @@ label.lbl { display: block; font-weight: bold; font-size: .88rem; margin: 1rem 0
 
 function ui_foot(): void
 {
+    echo '<p style="text-align:center;font-size:.76rem;margin:1rem 0"><a href="../privacy.php" style="color:#eee">プライバシーポリシー</a> ／ <a href="../terms.php" style="color:#eee">利用規約</a></p>' . "\n";
     echo "</div>\n</body>\n</html>\n";
 }
 

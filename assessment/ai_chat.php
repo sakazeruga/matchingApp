@@ -210,11 +210,7 @@ function do_finalize(PDO $pdo, int $id, array $scr, array $history, array $in): 
     $report = generate_report($in);
     if (!$report) return null;
 
-    // 育成工程を2回経ても B の場合は、合格にして先へ進める（終わらない審査にしない）
-    if ((int)$scr['round'] >= 3 && $report['grade'] === 'B') {
-        $report['grade']    = 'A';
-        $report['summary'] .= '（育成工程を2回経たため、合格とします）';
-    }
+    // 招待制のため、B を自動で A にはしない（B のままにする）。本登録に進めるかは、管理画面で運営が承認して決める
 
     $grade  = $report['grade'];
     $female = $scr['gender'] === 'female';
