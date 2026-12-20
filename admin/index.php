@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/flag_lib.php';
+require_once dirname(__DIR__) . '/assessment/short_lib.php';
 
 $allowed_statuses = ['', 'pending', 'approved', 'rejected'];
 $filter = $_GET['status'] ?? '';
@@ -60,6 +61,19 @@ $applicants = $stmt->fetchAll();
 $scores  = [];   // [applicant_id][type] => ['total'=>, 'warn'=>, 'cats'=>[code=>score], 'session'=>]
 $reports = [];   // [applicant_id] => ['grade'=>, 'round'=>, 'data'=>[]]
 $stages  = [];   // [applicant_id] => stage
+// どの設問セットで答えたか（簡易25問か）を、保存された回答の question_id から判別する
+$sets = [];   // [session_id] => 'female_short25' | null
+try {
+    $by_session = [];
+    foreach ($pdo->query("SELECT session_id, question_id FROM assessment_responses")->fetchAll() as $r) {
+        $by_session[(int)$r['session_id']][] = (int)$r['question_id'];
+    }
+    foreach ($pdo->query("SELECT id, assessment_type FROM assessment_sessions")->fetchAll() as $r) {
+        $sets[(int)$r['id']] = short_detect_set((string)$r['assessment_type'], $by_session[(int)$r['id']] ?? []);
+    }
+} catch (Throwable $e) {
+    error_log('admin list sets error: ' . $e->getMessage());
+}
 try {
     $rows = $pdo->query(
         "SELECT applicant_id, assessment_type, session_id, category_code, category_score, total_score, has_warning, warning_details
@@ -71,7 +85,7 @@ try {
         $sid  = (int)$s['session_id'];
         // 同じ種類を何度か受けていたら、最新のセッションだけを使う
         if (!isset($scores[$aid][$type]) || $scores[$aid][$type]['session'] < $sid) {
-            $scores[$aid][$type] = ['session' => $sid, 'total' => (float)$s['total_score'], 'warn' => false, 'cats' => [], 'flags' => []];
+            $scores[$aid][$type] = ['session' => $sid, 'total' => (float)$s['total_score'], 'warn' => false, 'cats' => [], 'flags' => [], 'set' => $sets[$sid] ?? null];
         }
         if ($scores[$aid][$type]['session'] === $sid) {
             $scores[$aid][$type]['cats'][$s['category_code']] = (float)$s['category_score'];
@@ -178,6 +192,7 @@ function score_block(?array $s, string $type): string
     $cats = $s['cats'];
     $order = array_keys(CATEGORY_WEIGHTS[$type] ?? []);
     $html = '<div class="score-total">' . h(number_format($s['total'], 1)) . '<small>点</small>'
+          . (!empty($s['set']) ? ' <span class="short-mark" title="女性向けの簡易版（25問）。カテゴリごとの設問が少ないので、男性の74問の点数とは精度が違います">' . h(short_set_label($s['set'])) . '</span>' : '')
           . ($s['warn'] ? ' <span class="warn" title="要注意フラグあり">要注意</span>' : '') . '</div>';
     $html .= '<div class="bars">';
     foreach ($order as $code) {
@@ -271,6 +286,8 @@ unset($_SESSION['flash']);
         .score-total small { font-weight: normal; font-size: .72rem; color: #888; margin-left: 1px; }
         .warn { display: inline-block; background: #c0392b; color: #fff; font-size: .68rem;
                 padding: 0 6px; border-radius: 8px; vertical-align: middle; }
+        .short-mark { display: inline-block; background: #8e6bbf; color: #fff; font-size: .68rem;
+                padding: 0 6px; border-radius: 8px; vertical-align: middle; font-weight: normal; }
         .bars { display: flex; gap: 2px; align-items: flex-end; height: 26px; margin: .3rem 0 .2rem; }
         .bar { width: 9px; height: 100%; background: #eef2f6; border-radius: 2px; display: flex; align-items: flex-end; }
         .bar i { display: block; width: 100%; background: #5a87b8; border-radius: 2px; }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/flag_lib.php';
+require_once dirname(__DIR__) . '/assessment/short_lib.php';
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$id) {
@@ -72,7 +73,11 @@ try {
     foreach ($as->fetchAll() as $a) {
         $t = $a['assessment_type'];
         if (!isset($assess[$t]) || $assess[$t]['session'] !== (int)$a['session_id']) {
+            // どの設問セットで答えたか（簡易25問か）を、保存された回答の question_id から判別する
+            $qs = $pdo->prepare('SELECT question_id FROM assessment_responses WHERE session_id = :s');
+            $qs->execute([':s' => (int)$a['session_id']]);
             $assess[$t] = [
+                'set'     => short_detect_set($t, array_column($qs->fetchAll(), 'question_id')),
                 'session' => (int)$a['session_id'],
                 'total'   => (float)$a['total_score'],
                 'at'      => (string)$a['calculated_at'],
@@ -300,9 +305,12 @@ unset($_SESSION['flash']);
         <dl class="info-grid">
             <?php foreach (['love_score' => '恋愛力スコア', 'cute_score' => 'かわいげスコア'] as $t => $label): ?>
             <dt><?= h($label) ?></dt>
-            <dd><?= isset($assess[$t]) ? h(number_format($assess[$t]['total'], 1)) . '点（' . h($assess[$t]['at']) . '）' : '未回答' ?></dd>
+            <dd><?= isset($assess[$t]) ? h(number_format($assess[$t]['total'], 1)) . '点（' . h($assess[$t]['at']) . '）' . (!empty($assess[$t]['set']) ? ' <span class="badge" style="background:#8e6bbf;font-weight:normal">' . h(short_set_label($assess[$t]['set'])) . '</span>' : '') : '未回答' ?></dd>
             <?php endforeach; ?>
         </dl>
+        <?php if (in_array(SHORT_SET_FEMALE, array_column($assess, 'set'), true)): ?>
+        <p style="font-size:.78rem;color:#6c4a9e;line-height:1.6;margin-top:.6rem">簡易25問（女性向け）で答えています。カテゴリごとの設問は1〜4問なので、男性の点数とは精度が違います。小さな差（10点前後）は読まず、点が低いこと自体を不利にしないでください。</p>
+        <?php endif; ?>
         <?php $flags = array_merge($assess['love_score']['flags'] ?? [], $assess['cute_score']['flags'] ?? []); ?>
         <?php if ($flags): ?>
         <p style="font-size:.85rem;color:#922b21;margin:1rem 0 .6rem;font-weight:bold">要注意フラグ <?= count($flags) ?>件</p>

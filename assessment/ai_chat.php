@@ -26,14 +26,15 @@ $female   = $scr['gender'] === 'female';
 $round    = (int)$scr['round'];
 $nickname = $scr['nickname'];
 
-// 自己申告スコア（男性のみ。デモIDは仮のスコア）
+// 自己申告スコア（男性は74問の査定、女性は簡易25問。デモIDは仮のスコア）。
+// 簡易版を受ける前に対話へ進んだ女性は、スコアが無いまま、これまでどおり動く
 $scores = ['love_score' => [], 'cute_score' => []];
 $totals = [];
 $has_warning = false;
 $warnings = [];
 $demo = member_demo($applicant_id);
 
-if (!$female) {
+{   // 男女とも読み込む（スコアが無い女性は、そのまま先へ進む）
     $stmt = $pdo->prepare(
         "SELECT sc.assessment_type, sc.category_code, sc.category_score,
                 sc.total_score, sc.has_warning, sc.warning_details
@@ -46,7 +47,7 @@ if (!$female) {
     );
     $stmt->execute([':aid' => $applicant_id]);
     $score_rows = $stmt->fetchAll();
-    if (empty($score_rows) && !$demo) { header("Location: index.php?id={$applicant_id}"); exit; }
+    if (empty($score_rows) && !$demo && !$female) { header("Location: index.php?id={$applicant_id}"); exit; }
 
     foreach ($score_rows as $row) {
         $t = $row['assessment_type'];
@@ -58,7 +59,7 @@ if (!$female) {
             $warnings = array_merge($warnings, $details ?: []);
         }
     }
-    if ($demo && empty($totals)) {
+    if ($demo && empty($totals) && !$female) {
         $totals      = ['love_score' => $demo['love'], 'cute_score' => $demo['cute']];
         $has_warning = $demo['band'] === 'low';
         $warnings    = $has_warning ? [['message' => '（デモ）要注意項目に該当']] : [];
@@ -124,6 +125,11 @@ function build_system_prompt(array $c): string
 
     if ($c['female']) {
         $info = "名前：{$nickname}さん（女性会員。有料会員として、プライバシーが保護された環境で話している）";
+        if (!empty($c['totals'])) {
+            // 簡易版（25問）のスコア。参考情報で、はれるは話し方の手がかりにするだけ。点数・評価は本人に伝えない
+            $info .= "\n\n【簡易アセスメントスコア（0-100点・25問の簡易版。参考）】\n■ 恋愛偏差値: {$love_total}点\n{$love_cats}\n■ 可愛さ指数: {$cute_total}点\n{$cute_cats}{$warning_text}"
+                . "\n（簡易版のため、1つのカテゴリは1〜4問の答えから出した目安。点数や評価は本人に伝えず、話題を選ぶ参考にとどめる）";
+        }
         $roles = <<<R
 1. 最初の挨拶は定型文で済んでいる。挨拶や自己紹介は繰り返さず、すぐに話を聞き始める
 2. 次の点を、1回に質問は1つだけ、ゆっくり聞き出す: 性格 / 大切にしている価値観 / 自分の特徴・強み / 過去の恋愛で学んだこと / 望む相手・関係
@@ -272,7 +278,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($_SESSION[$pending_key])) { echo json_encode(['error' => 'not_pending']); exit; }
         $in = [
             'nickname' => $nickname, 'gender' => $scr['gender'], 'round' => $round,
-            'scores_text' => ($female || $round >= 2) ? '' : "恋愛偏差値 " . round($totals['love_score'] ?? 0, 1) . "点／可愛さ指数 " . round($totals['cute_score'] ?? 0, 1) . "点",
+            'scores_text' => ($round >= 2 || empty($totals)) ? '' : ($female ? "（簡易25問）" : '') . "恋愛偏差値 " . round($totals['love_score'] ?? 0, 1) . "点／可愛さ指数 " . round($totals['cute_score'] ?? 0, 1) . "点",
             'warnings_text' => implode("\n", array_map(fn($w) => (string)($w['message'] ?? ''), $warnings)),
             'program_text' => $program_text,
             'notes_text' => $app_notes,

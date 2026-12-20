@@ -43,6 +43,10 @@ try {
 } catch (PDOException $e) {
 }
 
+// 女性は簡易版の点数を、本人には見せない（見せ方は未定）
+$hide_scores = ($me['gender'] ?? '') === 'female';
+if ($hide_scores) $scores = [];
+
 $meters = [];
 try {
     $meters = studion_account($pdo, $mid) ? studion_meters($pdo, $mid) : [];
@@ -104,8 +108,10 @@ app_head('成長の記録', $me, 'growth');
 </div>
 
 <div class="panel">
-    <h2>入会のときの診断（あなただけに見えています）</h2>
-<?php if (!$scores): ?>
+    <h2>入会のときの診断<?= $hide_scores ? '' : '（あなただけに見えています）' ?></h2>
+<?php if ($hide_scores): ?>
+    <p class="sub">入会のときの診断は、運営が確認のために使います。</p>
+<?php elseif (!$scores): ?>
     <p class="sub">診断の記録がありません。</p>
 <?php endif; ?>
 <?php foreach (['love_score' => '恋愛偏差値', 'cute_score' => '可愛さ指数'] as $type => $name): if (empty($scores[$type])) continue; $s = $scores[$type]; ?>

@@ -12,6 +12,7 @@ if (!$applicant_id || !in_array($type, ['love_score', 'cute_score'], true)) {
     exit;
 }
 flow_require_applicant($applicant_id);
+assessment_redirect_female($applicant_id);   // 女性は簡易版（short.php）だけ
 
 $sess_key = "assessment_{$type}_{$applicant_id}";
 $answers  = $_SESSION[$sess_key]['answers'] ?? [];

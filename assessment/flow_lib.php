@@ -54,11 +54,23 @@ function screening_get(PDO $pdo, int $id): array
     $gender = $g->fetchColumn();
     if ($gender === false) { http_response_code(404); exit('申請が見つかりません。'); }
 
+    // 女性は無料で進める（paid=1）。流れは、簡易版25問（short.php）→ はれるとの対話。男性は従来どおり
     $female = $gender === 'female';
     $pdo->prepare('INSERT IGNORE INTO screening (applicant_id, stage, paid) VALUES (:id, :stage, :paid)')
-        ->execute([':id' => $id, ':stage' => $female ? 'dialog' : 'assessment', ':paid' => $female ? 1 : 0]);
+        ->execute([':id' => $id, ':stage' => 'assessment', ':paid' => $female ? 1 : 0]);
     $st->execute([':id' => $id]);
     return $st->fetch();
+}
+
+// 女性が、男性用の査定ページ（step.php / submit.php）に来たら、簡易版へ戻す
+function assessment_redirect_female(int $id): void
+{
+    $g = get_pdo()->prepare('SELECT gender FROM applicants WHERE id = :id');
+    $g->execute([':id' => $id]);
+    if ($g->fetchColumn() === 'female') {
+        header('Location: short.php?id=' . $id);
+        exit;
+    }
 }
 
 function screening_update(PDO $pdo, int $id, array $fields): void

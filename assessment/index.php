@@ -12,8 +12,16 @@ if (!$applicant_id) {
 }
 flow_require_applicant($applicant_id);
 
-// 既に完了済みのセッションがあるか確認
+// 女性は簡易版（25問）へ。男性は、このページから従来の2種類を選ぶ
 $pdo = get_pdo();
+$g = $pdo->prepare('SELECT gender FROM applicants WHERE id = :id');
+$g->execute([':id' => $applicant_id]);
+if ($g->fetchColumn() === 'female') {
+    header('Location: short.php?id=' . $applicant_id);
+    exit;
+}
+
+// 既に完了済みのセッションがあるか確認
 $stmt = $pdo->prepare(
     "SELECT assessment_type FROM assessment_sessions
      WHERE applicant_id = :id AND status IN ('completed','flagged')"

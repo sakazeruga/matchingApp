@@ -12,7 +12,7 @@ $pdo = get_pdo();
 
 $stmt = $pdo->prepare(
     "SELECT s.applicant_id, s.assessment_type, s.status,
-            a.nickname
+            a.nickname, a.gender
      FROM assessment_sessions s
      JOIN applicants a ON a.id = s.applicant_id
      WHERE s.id = :sid"
@@ -24,6 +24,11 @@ if (!$session) { header('Location: index.php'); exit; }
 if ((int)($_SESSION['applicant_id'] ?? 0) !== (int)$session['applicant_id'] && empty($_SESSION['admin_logged_in'])) {
     http_response_code(403);
     exit('このページは、申請したご本人のブラウザからのみ開けます。');
+}
+// 女性の簡易版の結果は、本人には見せない（見せ方は未定）。管理者だけが見られる
+if ($session['gender'] === 'female' && empty($_SESSION['admin_logged_in'])) {
+    header('Location: flow.php?id=' . (int)$session['applicant_id']);
+    exit;
 }
 
 $stmt = $pdo->prepare(
