@@ -7,6 +7,7 @@ $pdo = get_pdo();
 $reasons = [
     'harassment' => 'しつこい・不快な言動', 'threat' => '暴言・脅し・攻撃的な言動', 'sexual' => '性的に不適切な内容',
     'spam' => '勧誘・詐欺・営業目的', 'impersonation' => 'なりすまし・虚偽のプロフィール', 'other' => 'その他',
+    'fear' => '【優先】怖い・威圧された', 'dv_sign' => '【優先】DVの兆し（束縛・怒鳴る・お金の要求など）',   // マッチングの新しい流れで追加した区分
 ];
 $status_labels = ['open' => ['未対応', '#c0392b'], 'handled' => ['対応済み', '#27ae60'], 'dismissed' => ['却下', '#7f8c8d']];
 
@@ -50,7 +51,7 @@ $sql = 'SELECT r.*, ra.nickname AS reporter_name, ta.nickname AS reported_name, 
         JOIN applicants ta ON ta.id = r.reported_id
         JOIN members tm ON tm.applicant_id = r.reported_id'
      . ($filter === 'all' ? '' : ' WHERE r.status = :s')
-     . ' ORDER BY r.id DESC LIMIT 200';
+     . " ORDER BY (r.reason IN ('fear','dv_sign')) DESC, r.id DESC LIMIT 200";   // 怖い・DVの兆しは、先に確認する
 $st = $pdo->prepare($sql);
 $filter === 'all' ? $st->execute() : $st->execute([':s' => $filter]);
 $rows = $st->fetchAll();

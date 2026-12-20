@@ -12,6 +12,13 @@ app_verify_csrf();
 $tid = filter_input(INPUT_POST, 'to', FILTER_VALIDATE_INT);
 if (!$tid || $tid === $mid) { header('Location: index.php'); exit; }
 
+// マッチングの新しい流れの中では、「いいね」でマッチにならない（女性の「気になる」→男性の1通→女性の返信、の順だけ）。off のときは今までどおり
+if (matching_new_flow($pdo, $mid)) {
+    app_set_flash(false, 'いまは「いいね」ではなく、毎週の「今週の紹介」から選ぶ形です。');
+    header('Location: index.php');
+    exit;
+}
+
 // 相手は、登録済みの異性の会員だけ
 $st = $pdo->prepare('SELECT 1 FROM members m JOIN applicants a ON a.id = m.applicant_id WHERE m.applicant_id = :id AND a.gender <> :g AND m.suspended = 0');
 $st->execute([':id' => $tid, ':g' => $me['gender']]);

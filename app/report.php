@@ -16,7 +16,7 @@ $st->execute([':id' => $tid]);
 $t = $st->fetch();
 if (!$t) { http_response_code(404); exit('会員が見つかりません。'); }
 
-$reasons = app_report_reasons();
+$reasons = app_report_reasons($pdo, $mid);
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

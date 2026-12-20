@@ -4,6 +4,7 @@ require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/assessment/flow_lib.php';   // llm_json など
 require_once dirname(__DIR__) . '/consent_lib.php';            // 同意の確認
 require_once __DIR__ . '/journey_lib.php';                     // 最初のメッセージ・はれる同席・デート・交際
+require_once __DIR__ . '/matching_lib.php';                    // 今週の紹介・気になる・72時間の1通（スイッチ off のときは何もしない）
 
 if (session_status() === PHP_SESSION_NONE) session_start();
 
@@ -60,16 +61,22 @@ function app_hidden_sql(PDO $pdo, int $me, string $col): string
     return $ids ? " AND {$col} NOT IN (" . implode(',', $ids) . ')' : '';
 }
 
-function app_report_reasons(): array
+// $pdo と $member_id を渡すと、マッチングの新しい流れの中にいる会員にだけ、「怖い」「DVの芽」の区分を足す（off のときは今までどおり）
+function app_report_reasons(?PDO $pdo = null, int $member_id = 0): array
 {
-    return [
+    $r = [
         'harassment'    => 'しつこい・不快な言動',
         'threat'        => '暴言・脅し・攻撃的な言動',
         'sexual'        => '性的に不適切な内容',
         'spam'          => '勧誘・詐欺・営業目的',
         'impersonation' => 'なりすまし・虚偽のプロフィール',
-        'other'         => 'その他',
     ];
+    if ($pdo !== null && $member_id > 0 && matching_new_flow($pdo, $member_id)) {
+        $r['fear']    = '怖い・威圧された';
+        $r['dv_sign'] = 'DVの兆し（束縛・怒鳴る・お金の要求など）';
+    }
+    $r['other'] = 'その他';
+    return $r;
 }
 
 function app_require_login(PDO $pdo): array
@@ -158,7 +165,12 @@ label.lbl { display: block; font-weight: bold; font-size: .86rem; margin: .9rem 
     <span class="logo">雨雲はれる</span>
 <?php if ($me): ?>
     <a href="index.php" class="<?= $active === 'home' ? 'on' : '' ?>">ホーム</a>
-    <?php $un = app_unread_count(get_pdo(), (int)$me['applicant_id']); $ap = approach_pending_count(get_pdo(), (int)$me['applicant_id']); ?>
+    <?php $un = app_unread_count(get_pdo(), (int)$me['applicant_id']); $ap = approach_pending_count(get_pdo(), (int)$me['applicant_id']);
+          $mflow = matching_new_flow(get_pdo(), (int)$me['applicant_id']);   // スイッチ off・未移行・プール外のときは false（今までの表示のまま）
+          if ($mflow) $ap += matching_invite_count(get_pdo(), $me); ?>
+<?php if ($mflow && $me['gender'] === 'female'): ?>
+    <a href="intro.php" class="<?= $active === 'intro' ? 'on' : '' ?>">今週の紹介</a>
+<?php endif; ?>
     <a href="inbox.php" class="<?= $active === 'inbox' ? 'on' : '' ?>">届いた<?= $ap > 0 ? '<span class="dot">' . $ap . '</span>' : '' ?></a>
     <a href="matches.php" class="<?= $active === 'matches' ? 'on' : '' ?>">マッチ<?= $un > 0 ? '<span class="dot">' . $un . '</span>' : '' ?></a>
     <a href="growth.php" class="<?= $active === 'growth' ? 'on' : '' ?>">成長</a>

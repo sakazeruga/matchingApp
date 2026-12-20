@@ -29,17 +29,56 @@ $sent = $st->fetchAll();
 
 $partner = member_partner($pdo, $mid);
 
+// マッチングの新しい流れ：男性に届いた「気になる」（72時間以内に1通）。off・プール外のときは何も出さない
+$new_flow = matching_new_flow($pdo, $mid);
+$gate     = $new_flow ? matching_gate($pdo, $mid) : 'off';
+$invites  = [];
+if ($new_flow) {
+    try { matching_expire($pdo); } catch (Throwable $e) { error_log('matching_expire: ' . $e->getMessage()); }
+    if ($gate === 'ok' && $me['gender'] === 'male') $invites = matching_invites_for_man($pdo, $mid);
+}
+
 app_head('届いたメッセージ', $me, 'inbox');
 ?>
 <h1>届いたメッセージ</h1>
 <?php app_flash(); ?>
+<?php if ($new_flow && $gate !== 'ok'): ?>
+    <div class="hint" style="margin-bottom:.8rem"><?= h(matching_gate_message($gate)) ?></div>
+<?php endif; ?>
+<?php foreach ($invites as $iv): $iid = (int)$iv['id']; $adv = $_SESSION['intro_advice'][$iid] ?? null; ?>
+    <div class="card" id="intro<?= $iid ?>" style="border:2px solid #ffd9a8">
+        <div class="name" style="margin-bottom:.3rem"><?= h($iv['nickname']) ?>さんが、あなたを気になっています</div>
+        <div class="sub" style="margin-bottom:.5rem"><?= h(matching_remaining_label((string)$iv['expires_at'], time())) ?>（<?= MATCHING_WRITE_HOURS ?>時間以内に、1通だけ送れます）</div>
+        <a class="row" href="profile.php?id=<?= (int)$iv['woman_id'] ?>" style="color:inherit;text-decoration:none">
+            <?= app_avatar((string)$iv['nickname'], (int)$iv['woman_id'], 44) ?>
+            <div style="flex:1;min-width:0">
+                <div class="meta"><?= h($iv['age_range']) ?>・<?= h($iv['area']) ?></div>
+                <div class="bio"><?= h(mb_strimwidth((string)$iv['bio'], 0, 140, '…')) ?></div>
+            </div>
+        </a>
+<?php if ($adv): ?>
+        <div class="reason" style="white-space:pre-wrap">はれるの助言：<?= h($adv) ?></div>
+<?php endif; ?>
+        <form method="post" action="approach.php" style="margin-top:.7rem">
+            <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
+            <input type="hidden" name="intro" value="<?= $iid ?>">
+            <textarea name="body" rows="4" minlength="<?= APPROACH_MIN_CHARS ?>" maxlength="<?= APPROACH_MAX_CHARS ?>" placeholder="プロフィールで気になったことに触れて、<?= APPROACH_MIN_CHARS ?>〜<?= APPROACH_MAX_CHARS ?>文字で書いてみましょう"><?= h((string)($_SESSION['intro_draft'][$iid] ?? '')) ?></textarea>
+            <div style="display:flex;gap:.6rem;margin-top:.5rem">
+                <button class="btn" type="submit" name="action" value="intro_send" style="flex:1">1通を送る</button>
+                <button class="btn ghost" type="submit" name="action" value="intro_advise" formnovalidate>はれるに助言をもらう</button>
+            </div>
+        </form>
+    </div>
+<?php endforeach; ?>
 <?php if ($partner !== null): ?>
     <div class="hint" style="margin-bottom:.8rem">交際中のため、新しい方とのマッチはお休みしています。</div>
 <?php endif; ?>
 
-<?php if (!$received): ?>
+<?php if (!$received && !$invites): ?>
     <div class="card"><p class="sub">
-<?php if (approach_can_send($me)): ?>
+<?php if ($new_flow): ?>
+        いま届いているメッセージはありません。<?= $me['gender'] === 'male' ? '女性から「気になる」が届くと、ここに表示されます。' : '毎週の「今週の紹介」から、気になる方を選べます。' ?>
+<?php elseif (approach_can_send($me)): ?>
         いま届いているメッセージはありません。気になる方のプロフィールから、最初のメッセージを送ってみましょう。
 <?php else: ?>
         いま届いているメッセージはありません。気になる方には「いいね」を送ると、相手に気持ちが伝わります。届いたメッセージに返信すると、マッチが成立します。

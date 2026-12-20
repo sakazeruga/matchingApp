@@ -79,6 +79,10 @@ app_head($t['nickname'], $me, 'matches');
     </form>
 </div>
 <?php app_flash(); ?>
+<?php $nudge = matching_chat_nudge_for($pdo, $mid, $tid);   // 新しい流れの会員にだけ。off なら null ?>
+<?php if ($nudge): ?>
+<div class="hint" style="background:#fff6ec"><b>はれる：</b><?= h($nudge['text']) ?><?php if ($nudge['kind'] === 'date'): ?> 下の「新しくデートを提案する」から、日程を出せます。<?php endif; ?></div>
+<?php endif; ?>
 <?php include __DIR__ . '/room_panels.php'; ?>
 <div class="thread" id="thread">
 <?php if (!$timeline): ?><p class="sub" id="empty">最初のメッセージを送ってみましょう。</p><?php endif; ?>

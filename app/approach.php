@@ -12,6 +12,50 @@ app_verify_csrf();
 
 $action = (string)($_POST['action'] ?? '');
 
+// マッチングの新しい流れ（スイッチ on・移行済み・プール内）の会員は、最初のメッセージを「気になる」が届いた相手にだけ送れる。
+// スイッチ off のときは $new_flow が false で、以下の分岐はすべて飛ばされ、今までどおり動く。
+$new_flow = matching_new_flow($pdo, $mid);
+
+if ($new_flow && $action === 'intro_send') {
+    $iid  = (int)($_POST['intro'] ?? 0);
+    $body = trim((string)($_POST['body'] ?? ''));
+    $err  = $me['gender'] === 'male' ? matching_man_send($pdo, $mid, $iid, $body) : 'この操作はできません。';
+    if ($err !== null) {
+        $_SESSION['intro_draft'][$iid] = $body;
+        app_set_flash(false, $err);
+    } else {
+        unset($_SESSION['intro_draft'][$iid], $_SESSION['intro_advice'][$iid]);
+        app_set_flash(true, 'メッセージを送りました。お相手が返信すると、マッチが成立します。');
+    }
+    header('Location: inbox.php');
+    exit;
+}
+
+if ($new_flow && $action === 'intro_advise') {
+    // はれるの助言（代筆はしない）。1日の回数に上限（セッション内の簡易な制限＋1分の間隔）
+    $iid  = (int)($_POST['intro'] ?? 0);
+    $body = trim((string)($_POST['body'] ?? ''));
+    $_SESSION['intro_draft'][$iid] = $body;
+    $day = date('Ymd');
+    if (($_SESSION['advice_day'] ?? '') !== $day) { $_SESSION['advice_day'] = $day; $_SESSION['advice_n'] = 0; }
+    $st = $pdo->prepare("SELECT woman_id FROM introductions WHERE id = :id AND man_id = :m AND status = 'interested' AND expires_at > NOW()");
+    $st->execute([':id' => $iid, ':m' => $mid]);
+    $wid = (int)$st->fetchColumn();
+    if (!$wid || !matching_ok($pdo, $mid)) {
+        app_set_flash(false, 'この「気になる」は、期限を過ぎたか、見つかりませんでした。');
+    } elseif ((int)$_SESSION['advice_n'] >= MATCHING_ADVICE_DAILY || time() - (int)($_SESSION['advice_at'] ?? 0) < 60) {
+        app_set_flash(false, '助言は、1分に1回・1日' . MATCHING_ADVICE_DAILY . '回までです。');
+    } else {
+        $_SESSION['advice_n'] = (int)$_SESSION['advice_n'] + 1;
+        $_SESSION['advice_at'] = time();
+        $adv = matching_first_message_advice($pdo, $wid, $body);
+        if ($adv === null) app_set_flash(false, '助言を作れませんでした。しばらくしてから、もう一度お試しください。');
+        else $_SESSION['intro_advice'][$iid] = $adv;
+    }
+    header('Location: inbox.php#intro' . $iid);
+    exit;
+}
+
 if ($action === 'send') {
     $tid  = (int)($_POST['to'] ?? 0);
     $body = trim((string)($_POST['body'] ?? ''));
@@ -24,7 +68,9 @@ if ($action === 'send') {
         exit('会員が見つかりません。');
     }
     $err = null;
-    if (!approach_can_send($me)) {
+    if ($new_flow) {
+        $err = '最初のメッセージは、女性から「気になる」が届いたときに、お送りできます。';
+    } elseif (!approach_can_send($me)) {
         $err = '最初のメッセージは、お相手から届くのを待ちましょう。気になる方には「いいね」で気持ちを伝えられます。';
     } elseif (member_partner($pdo, $mid) !== null) {
         $err = '交際中のため、新しい方にはメッセージを送れません。';
@@ -66,6 +112,11 @@ if ($action === 'accept' || $action === 'decline') {
         exit;
     }
     $from = (int)$ap['from_id'];
+    if ($new_flow && $action === 'accept' && !matching_ok($pdo, $mid)) {
+        app_set_flash(false, matching_gate_message(matching_gate($pdo, $mid)) ?: 'いまは返信できません。');
+        header('Location: inbox.php');
+        exit;
+    }
 
     if ($action === 'decline') {
         $pdo->prepare("UPDATE approaches SET status = 'declined', decided_at = NOW() WHERE id = :id")->execute([':id' => $aid]);

@@ -6,6 +6,7 @@ $pdo = get_pdo();
 $me  = app_require_login($pdo);
 $mid = (int)$me['applicant_id'];
 $partner = member_partner($pdo, $mid);
+$new_flow = matching_new_flow($pdo, $mid);   // マッチングの新しい流れ（off・プール外なら false で、今までどおり）
 
 // AIイチオシの更新（初回・24時間経過・手動更新）
 $st = $pdo->prepare('SELECT MAX(generated_at) FROM ai_picks WHERE member_id = :m');
@@ -22,7 +23,7 @@ if ($manual) {
         $_SESSION['picks_manual_at'] = time();
     }
 }
-if ($partner === null && ($stale || $manual) && time() >= (int)($_SESSION['picks_retry_after'] ?? 0)) {
+if ($partner === null && !$new_flow && ($stale || $manual) && time() >= (int)($_SESSION['picks_retry_after'] ?? 0)) {
     $ok = refresh_ai_picks($pdo, $me);
     if (!$ok) $_SESSION['picks_retry_after'] = time() + 300;
     if ($manual) app_set_flash($ok, $ok ? 'AIイチオシを更新しました。' : 'イチオシを作れませんでした。しばらくしてからもう一度お試しください。');
@@ -44,13 +45,18 @@ $sql = 'SELECT m.applicant_id AS id, a.nickname, m.age_range, m.area, m.bio, m.t
         LIMIT 60';
 $st = $pdo->prepare($sql);
 $st->execute([':me1' => $mid, ':me2' => $mid, ':me3' => $mid, ':me4' => $mid, ':me5' => $mid, ':me6' => $mid, ':g' => $me['gender']]);
-$list = $partner === null ? $st->fetchAll() : [];
+$list = ($partner === null && !$new_flow) ? $st->fetchAll() : [];
 
 app_head('ホーム', $me, 'home');
 ?>
 <h1><?= h($me['nickname']) ?>さん、こんにちは</h1>
 <?php app_flash(); ?>
-<?php if ($partner === null): ?>
+<?php if ($new_flow): ?>
+    <div class="card"><p class="sub"><?= $me['gender'] === 'female'
+        ? '毎週、「今週の紹介」で、あなたが大切にしたい力に合う方をご紹介します。' : '女性から「気になる」が届くと、「届いた」にお知らせが表示されます。72時間以内に、1通だけ送れます。' ?></p>
+<?php if ($me['gender'] === 'female'): ?><a class="btn full" style="margin-top:.7rem" href="intro.php">今週の紹介を見る</a><?php endif; ?></div>
+<?php endif; ?>
+<?php if ($partner === null && !$new_flow): ?>
 <form method="post" style="margin-bottom:.9rem;display:flex;gap:.6rem;align-items:center">
     <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
     <button class="btn ghost" type="submit">AIイチオシを更新</button>
@@ -60,7 +66,7 @@ app_head('ホーム', $me, 'home');
 
 <?php if ($partner !== null): ?>
     <div class="card"><p class="sub">交際中のため、新しい出会いはお休みしています。お相手とのトークは「マッチ」から開けます。</p></div>
-<?php elseif (!$list): ?>
+<?php elseif (!$list && !$new_flow): ?>
     <div class="card"><p class="sub">まだ表示できる会員がいません。新しい会員が登録されるまで、お待ちください。</p></div>
 <?php endif; ?>
 <?php foreach ($list as $c): ?>

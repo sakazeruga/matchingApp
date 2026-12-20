@@ -35,7 +35,8 @@ $rating    = member_rating($pdo, $tid, $t);
 // 最初のメッセージ（自分→相手、相手→自分）と、どちらかが交際中か
 $ap_out    = approach_between($pdo, $mid, $tid);
 $ap_in     = approach_between($pdo, $tid, $mid);
-$can_send  = approach_can_send($me);
+$new_flow  = matching_new_flow($pdo, $mid);   // 新しい流れの中では、ここから最初のメッセージ・いいねは送れない（off なら今までどおり）
+$can_send  = approach_can_send($me) && !$new_flow;
 $i_taken   = member_partner($pdo, $mid) !== null;
 $they_taken = !$matched && member_partner($pdo, $tid) !== null;
 $draft     = (string)($_SESSION['approach_draft'][$tid] ?? '');
@@ -95,6 +96,8 @@ app_head($t['nickname'], $me);
         <div class="hint">お相手は、あなたの「学びLv.」と、はれるから見た魅力を見ながら、このメッセージに返信するか決めます。返信があると、マッチが成立します。1日に<?= APPROACH_DAILY_MAX ?>人まで送れます。</div>
         <button class="btn full" type="submit" style="margin-top:.7rem">送る</button>
     </form>
+<?php elseif ($new_flow): ?>
+    <p class="sub" style="text-align:center">毎週の「今週の紹介」から選べます。</p>
 <?php else: ?>
     <form method="post" action="like.php">
         <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
