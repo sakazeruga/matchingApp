@@ -11,7 +11,7 @@ if (-not $FtpPass) { throw 'deploy.local.ps1 に FtpPass が未設定です' }
 
 $exclude = @(
     '^\.git/', '^\.gitignore$', '^\.claude/', '^\.env', '^README\.md$', '^deploy', '^\.deploy_state\.json$',
-    '^tools/', '^exports/', '^docs/', '\.sql$', '^config\.local\.php$', '\.example$',
+    '^tools/', '^tests/', '^exports/', '^docs/', '\.sql$', '^config\.local\.php$', '\.example$',
     '^assessment/(debug|test|gemini_check)\.php$', '^library\.html$'
 )
 $stateFile = Join-Path $PSScriptRoot '.deploy_state.json'
