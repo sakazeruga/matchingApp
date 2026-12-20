@@ -118,7 +118,14 @@ $token = admin_csrf_token();
             <tbody>
             <?php foreach ($rows as $r): ?>
             <tr>
-                <td><code><?= h($r['code']) ?></code></td>
+                <td><code><?= h($r['code']) ?></code>
+                    <?php if ((int)$r['active']): $link = rtrim(APP_BASE_URL, '/') . '/?code=' . rawurlencode((string)$r['code']); ?>
+                    <div style="margin-top:4px;font-size:.78rem">
+                        <input type="text" readonly value="<?= h($link) ?>" onclick="this.select()" style="width:22em;max-width:100%;font-size:.78rem;padding:2px 4px">
+                        <button type="button" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent='コピーしました'})" style="font-size:.78rem">招待リンクをコピー</button>
+                    </div>
+                    <?php endif; ?>
+                </td>
                 <td><?= h($r['note']) ?></td>
                 <td><?= (int)$r['used_count'] ?></td>
                 <td><?= (int)$r['active'] ? '<span class="state-on">有効</span>' : '<span class="state-off">無効</span>' ?></td>

@@ -6,6 +6,10 @@ require_once __DIR__ . '/consent_lib.php';
 $token = csrf_token();
 $signup_error = (string)($_SESSION['signup_error'] ?? '');
 unset($_SESSION['signup_error']);
+
+// 招待リンク（?code=合言葉）で来た人は、合言葉の欄を埋めておく。正しいかどうかは、送信のとき（submit.php）に確かめる
+$invite_prefill = trim(mb_convert_kana((string)($_GET['code'] ?? ''), 'as'));
+if (mb_strlen($invite_prefill) > 64 || preg_match('/\s/u', $invite_prefill)) $invite_prefill = '';
 ?>
 <!DOCTYPE html>
 <html lang="ja">
@@ -152,7 +156,7 @@ unset($_SESSION['signup_error']);
         <!-- 合言葉（招待コード） -->
         <div class="field">
             <label class="field-label" for="invite_code">合言葉（招待コード）<span class="required">*</span></label>
-            <input type="text" id="invite_code" name="invite_code" maxlength="64" required autocomplete="off" placeholder="お知らせした合言葉">
+            <input type="text" id="invite_code" name="invite_code" maxlength="64" required autocomplete="off" placeholder="お知らせした合言葉" value="<?= h($invite_prefill) ?>">
         </div>
 
         <!-- 性別 -->
