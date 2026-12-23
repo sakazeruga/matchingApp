@@ -8,6 +8,29 @@ $pdo = get_pdo();
 $me  = app_require_login($pdo);
 $mid = (int)$me['applicant_id'];
 
+// 点数を上げる仕組み（スイッチ growth_enabled が on で、移行済みのときだけ。off のときは、下の既存の動きだけ）
+$growth_on = growth_active($pdo);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['growth_action'])) {
+    app_verify_csrf();
+    if ($growth_on) {
+        try {
+            $ga = (string)$_POST['growth_action'];
+            if ($ga === 'replace') {
+                $ok = growth_replace_unit($pdo, $mid, (string)($_POST['cat'] ?? ''));
+                app_set_flash($ok, $ok ? '今週の一歩を、替えました。' : '今週は、これ以上替えられません。');
+            } elseif ($ga === 'badge') {
+                $pdo->prepare('UPDATE members SET growth_public = :v WHERE applicant_id = :m')->execute([':v' => ($_POST['public'] ?? '') === '1' ? 1 : 0, ':m' => $mid]);
+                app_set_flash(true, '「伸びた力」の見せ方を、変更しました。');
+            }
+        } catch (Throwable $e) {
+            error_log('growth.php action: ' . $e->getMessage());
+            app_set_flash(false, 'うまく処理できませんでした。しばらくしてから、もう一度お試しください。');
+        }
+    }
+    header('Location: growth.php#growth');
+    exit;
+}
+
 // 外見・習慣のチェックを保存
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     app_verify_csrf();
@@ -53,6 +76,8 @@ try {
 } catch (Throwable $e) {
 }
 
+$g = $growth_on ? growth_page_data($pdo, $mid) : null;   // null のときは（off・エラー）、何も足さない
+
 app_head('成長の記録', $me, 'growth');
 ?>
 <style>
@@ -66,6 +91,95 @@ app_head('成長の記録', $me, 'growth');
 </style>
 <h1>成長の記録</h1>
 <?php app_flash(); ?>
+
+<?php if ($g): $gs = $g['state']; $ginfo = growth_cat_info(); ?>
+<div class="panel" id="growth">
+    <h2>点数を上げる</h2>
+<?php if (!$gs): ?>
+    <p class="sub">毎週ひとつ、人との関わり方を練習する「今週の一歩」を、あなたに合わせて決めます。まず、ふだんの関わり方を場面で見る「最初の場面チェック」（約5分）から始めます。</p>
+    <p style="margin-top:.6rem"><a class="btn" href="growth_check.php"><?= !empty($g['open_baseline']) ? '場面チェックの続きから' : '最初の場面チェックを始める' ?></a></p>
+<?php else: $step = $g['step']; $rt = $g['retest']; ?>
+    <div class="sub" style="font-weight:bold;color:#3b2a7a">今週の一歩</div>
+<?php if ($step && $step['state'] === 'open'): ?>
+    <p style="margin:.3rem 0"><span class="tag"><?= h($ginfo[$step['unit']['cat']]['name'] ?? '') ?></span> <?= h($step['unit']['title']) ?>
+        <span class="sub">（<?= $step['progress']['status'] === 'read' ? '読みました。課題を書きましょう' : 'これから読みます' ?>）</span></p>
+    <p><a class="btn sm" href="growth_unit.php?u=<?= h($step['unit']['id']) ?>"><?= $step['progress']['status'] === 'read' ? '課題へ進む' : '読んで、取り組む' ?></a></p>
+<?php if ($step['can_replace']): ?>
+    <form method="post" style="margin-top:.5rem">
+        <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
+        <input type="hidden" name="growth_action" value="replace">
+        <span class="sub">今週は別の力にする（週に1回まで）：</span>
+<?php foreach ($step['alternatives'] as $c => $_u): ?>
+        <button class="btn ghost sm" type="submit" name="cat" value="<?= h($c) ?>"><?= h($ginfo[$c]['name'] ?? $c) ?></button>
+<?php endforeach; ?>
+    </form>
+<?php endif; ?>
+<?php elseif ($step && $step['state'] === 'done'): ?>
+    <p class="sub" style="margin:.3rem 0">今週の一歩は、終えました。つぎの一歩は、来週決まります。</p>
+<?php elseif ($step && $step['state'] === 'finished'): ?>
+    <p class="sub" style="margin:.3rem 0">いま用意している単元は、すべて終えました。新しい単元は、これから増えていきます。</p>
+<?php endif; ?>
+
+    <div class="sub" style="font-weight:bold;color:#3b2a7a;margin-top:.9rem">伸びを確かめる</div>
+<?php if ($rt && $rt['open']): ?>
+    <p class="sub" style="margin:.3rem 0">この期間の伸びを確かめられます（約10分）。</p>
+    <p><a class="btn sm" href="growth_check.php"><?= !empty($rt['resume']) ? '続きから' : '伸びを確かめる' ?></a></p>
+<?php else: ?>
+    <p class="sub" style="margin:.3rem 0"><?php
+        $why = $rt['reason'] ?? '';
+        if ($why === 'few_tasks') echo '今週の一歩の課題を、あと' . (int)$rt['tasks_left'] . '個終えると、伸びを確かめられます。';
+        elseif ($why === 'too_early') echo 'あと' . (int)$rt['days_left'] . '日ほどで、伸びを確かめられます。';
+        elseif ($why === 'today_done') echo 'きょうは、すでに始めています。あした、お試しください。';
+        else echo 'いまは、お試しいただけません。';
+    ?></p>
+<?php endif; ?>
+
+    <div class="sub" style="font-weight:bold;color:#3b2a7a;margin-top:.9rem">力ごとの、いま</div>
+<?php if ($hide_scores): ?>
+    <div style="margin-top:.3rem">
+<?php foreach (GROWTH_CATS as $c): ?>
+        <div style="padding:.35rem 0;border-top:1px solid #f0edf8"><b style="font-size:.88rem"><?= h($ginfo[$c]['name']) ?></b><br>
+            <span class="sub"><?= h(growth_cat_words($c, growth_gain_band($gs['has_retest'], (float)($gs['cats'][$c]['gain'] ?? 0)))) ?></span></div>
+<?php endforeach; ?>
+    </div>
+<?php else: ?>
+    <div class="grid2" style="margin-top:.3rem">
+<?php foreach (GROWTH_CATS as $c): $cc = $gs['cats'][$c] ?? null; if (!$cc) continue; $gain = max(0.0, (float)$cc['gain']); ?>
+        <div><span style="font-size:.85rem"><?= h($ginfo[$c]['name']) ?></span>
+            <span class="sub">入会時 <?= (int)round($cc['B']) ?> → いま <?= (int)round($cc['A']) ?><?= $gs['has_retest'] ? '（+' . (int)round($gain) . '）' : '' ?></span>
+            <div class="bar"><i style="display:inline-block;width:<?= max(0, min(100, (int)round($cc['B']))) ?>%"></i><i style="display:inline-block;width:<?= max(0, min(100 - (int)round($cc['B']), (int)round($gain))) ?>%;background:#f6b73c"></i></div></div>
+<?php endforeach; ?>
+    </div>
+    <p class="sub" style="margin-top:.5rem">紫が入会時、黄色が伸びた分です。点は、場面での選び方と、書いた課題の両方がそろった分だけ上がります。<?= $gs['has_retest'] ? '' : '最初の「伸びを確かめる」のあとに、点が動きます。' ?></p>
+<?php $series = array_map(fn($h2) => (float)$h2['total_accepted'], $g['history']); if (count($series) >= 2): ?>
+    <div style="margin-top:.6rem"><div class="sub">総合の推移</div><?= growth_svg_line($series) ?></div>
+<?php endif; endif; ?>
+
+<?php if ($g['badges']): ?>
+    <div style="margin-top:.8rem"><span class="sub">伸びた力：</span><?php foreach ($g['badges'] as $c): ?><span class="tag"><?= h($ginfo[$c]['name']) ?></span><?php endforeach; ?></div>
+    <form method="post" style="margin-top:.4rem">
+        <input type="hidden" name="csrf" value="<?= h(app_csrf()) ?>">
+        <input type="hidden" name="growth_action" value="badge">
+        <input type="hidden" name="public" value="<?= $g['public'] ? '0' : '1' ?>">
+        <span class="sub">この「伸びた力」は、運営が公開を始めると、ほかの会員にも見えます（点数や、これからの課題は見えません）。現在：<?= $g['public'] ? '見せる設定' : '見せない設定' ?></span>
+        <button class="btn ghost sm" type="submit"><?= $g['public'] ? '見せないようにする' : '見せるようにする' ?></button>
+    </form>
+<?php endif; ?>
+
+<?php if ($g['history'] || $g['tasks']): ?>
+    <div class="sub" style="font-weight:bold;color:#3b2a7a;margin-top:.9rem">これまでの記録</div>
+    <ul style="margin:.3rem 0 0 1.2rem;font-size:.82rem;line-height:1.8;color:#555">
+<?php foreach ($g['history'] as $hh): ?>
+        <li><?= h(substr((string)$hh['completed_at'], 0, 10)) ?>　<?= $hh['kind'] === 'baseline' ? '最初の場面チェック' : '伸びを確かめた' ?><?= $hide_scores ? '' : '（総合 ' . (int)round((float)$hh['total_accepted']) . '）' ?></li>
+<?php endforeach; ?>
+<?php foreach ($g['tasks'] as $t): ?>
+        <li><?= h($t['at']) ?>　課題を終えた：<?= h($t['title']) ?></li>
+<?php endforeach; ?>
+    </ul>
+<?php endif; ?>
+<?php endif; ?>
+</div>
+<?php endif; ?>
 
 <div class="panel">
     <h2>ほかの会員に見えている、あなたの評価</h2>

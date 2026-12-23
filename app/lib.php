@@ -5,6 +5,7 @@ require_once dirname(__DIR__) . '/assessment/flow_lib.php';   // llm_json など
 require_once dirname(__DIR__) . '/consent_lib.php';            // 同意の確認
 require_once __DIR__ . '/journey_lib.php';                     // 最初のメッセージ・はれる同席・デート・交際
 require_once __DIR__ . '/matching_lib.php';                    // 今週の紹介・気になる・72時間の1通（スイッチ off のときは何もしない）
+require_once __DIR__ . '/growth_lib.php';                      // 点数を上げる仕組み（スイッチ growth_enabled が off のときは何もしない）
 
 if (session_status() === PHP_SESSION_NONE) session_start();
 

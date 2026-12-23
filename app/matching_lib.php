@@ -96,7 +96,9 @@ function matching_gate(PDO $pdo, int $id): string
             'is_related' => (int)$f['is_related'] === 1, 'general_open' => matching_general_open($pdo),
             'suspended' => (int)$f['suspended'] === 1,
             'age_verified' => $f['age_verified_at'] !== null,
-            'flag_hold' => (int)$f['warns'] > 0 && $f['flag_cleared_at'] === null,
+            // 要注意（運営の確認待ち）。育成の再診断で新しい警告が出て、まだ確認されていない場合も、確認待ちに戻す（スイッチ growth_enabled が off のときは false）
+            'flag_hold' => ((int)$f['warns'] > 0 && $f['flag_cleared_at'] === null)
+                           || (function_exists('growth_retest_hold') && growth_retest_hold($pdo, $id)),
             'reported_hold' => (int)$f['reps'] > 0,
         ]);
     } catch (Throwable $e) {
@@ -143,6 +145,7 @@ function matching_men_pool(PDO $pdo, int $is_related): array
     $men = [];
     foreach ($st->fetchAll() as $r) {
         $id = (int)$r['id'];
+        if (function_exists('growth_retest_hold') && growth_retest_hold($pdo, $id)) continue;   // 再診断の警告が未確認の人は、紹介に出さない
         $meters = studion_meters($pdo, $id);
         $r['points'] = []; $r['solved_by'] = [];
         foreach ($meters as $k => $m) { $r['points'][$k] = (int)$m['points']; $r['solved_by'][$k] = (int)$m['solved']; }

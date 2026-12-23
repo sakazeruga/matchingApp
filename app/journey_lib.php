@@ -289,6 +289,7 @@ function member_rating(PDO $pdo, int $id, ?array $member = null): array
         'steps'      => 0,
         'strengths'  => array_slice((array)($traits['strengths'] ?? []), 0, 3),
         'level'      => 1,
+        'growth_badges' => [],   // 「◯◯の力が伸びた」（スイッチ・本人の設定が両方 on のときだけ入る）
     ];
     // スタディオンの練習（8つの力）
     if (function_exists('studion_meters')) {
@@ -319,6 +320,10 @@ function member_rating(PDO $pdo, int $id, ?array $member = null): array
         $out['habit_streak'] = habit_status($pdo, $id)['streak'];
     } catch (PDOException $e) {
     }
+    // 育成の「伸びた力」バッジ（growth_badges_public と members.growth_public が両方 on のときだけ。off・未移行・エラーのときは空）
+    if (function_exists('growth_public_badges')) {
+        $out['growth_badges'] = growth_public_badges($pdo, $id);
+    }
     $n = $out['solved'] + $out['steps'] + $out['habit_streak'];
     $out['level'] = $n >= 20 ? 5 : ($n >= 10 ? 4 : ($n >= 5 ? 3 : ($n >= 1 ? 2 : 1)));
     return $out;
@@ -330,6 +335,12 @@ function rating_badges(array $r, bool $full = false): string
     $html = '<span class="rate lv' . (int)$r['level'] . '">学びLv.' . (int)$r['level'] . '</span>';
     if ($r['certified']) $html .= '<span class="rate cert">はれる認定</span>';
     if (($r['habit_streak'] ?? 0) >= 2) $html .= '<span class="tag">身だしなみ' . (int)$r['habit_streak'] . '週連続</span>';
+    if (!empty($r['growth_badges']) && function_exists('growth_cat_info')) {
+        $info = growth_cat_info();
+        foreach ($r['growth_badges'] as $c) {
+            if (isset($info[$c])) $html .= '<span class="tag">伸びた力：' . h($info[$c]['name']) . '</span>';
+        }
+    }
     if ($full) {
         foreach ($r['top_powers'] as $p) $html .= '<span class="tag">得意：' . h($p) . '</span>';
     }
