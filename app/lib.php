@@ -154,6 +154,13 @@ label.lbl { display: block; font-weight: bold; font-size: .86rem; margin: .9rem 
 .rate.lv3 { background: #7c6fd6; } .rate.lv4 { background: #5b4bc4; } .rate.lv5 { background: #3b2a9a; }
 .rate.cert { background: linear-gradient(135deg,#f6b73c,#ef7f45); }
 .top-in { flex-wrap: wrap; row-gap: .3rem; }
+.top .logo { white-space: nowrap; }
+/* スマホ：ロゴを1行目に、メニューを2行目以降に（メニューが増えても、ロゴが縦に割れないように） */
+@media (max-width: 600px) {
+    .top-in { gap: .2rem .25rem; padding: .6rem .7rem; }
+    .top .logo { flex-basis: 100%; }
+    .top a { padding: .3rem .55rem; }
+}
 .panel { background: #fff; border-radius: 14px; box-shadow: 0 2px 12px rgba(60,30,120,.1); padding: .9rem 1rem; margin: .7rem 0; }
 .panel h2 { font-size: .92rem; color: #3b2a7a; margin-bottom: .5rem; }
 .btn.sm { padding: .4rem .9rem; font-size: .82rem; }
