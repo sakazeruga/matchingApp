@@ -94,7 +94,7 @@ app_head('成長の記録', $me, 'growth');
 
 <?php if ($g): $gs = $g['state']; $ginfo = growth_cat_info(); ?>
 <div class="panel" id="growth">
-    <h2>点数を上げる</h2>
+    <h2><?= $hide_scores ? '関わり方の力を伸ばす' : '点数を上げる' ?></h2>
 <?php if (!$gs): ?>
     <p class="sub">毎週ひとつ、人との関わり方を練習する「今週の一歩」を、あなたに合わせて決めます。まず、ふだんの関わり方を場面で見る「最初の場面チェック」（約5分）から始めます。</p>
     <p style="margin-top:.6rem"><a class="btn" href="growth_check.php"><?= !empty($g['open_baseline']) ? '場面チェックの続きから' : '最初の場面チェックを始める' ?></a></p>

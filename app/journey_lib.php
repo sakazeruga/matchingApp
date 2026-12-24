@@ -314,6 +314,15 @@ function member_rating(PDO $pdo, int $id, ?array $member = null): array
         $out['steps'] = (int)$st->fetchColumn();
     } catch (PDOException $e) {
     }
+    // 点数を上げる仕組み（今週の一歩）で合格した課題も、育成の課題として数える（表が無い・スイッチ off のときは 0）
+    if (function_exists('growth_active') && growth_active($pdo)) {
+        try {
+            $st = $pdo->prepare('SELECT COUNT(DISTINCT unit_id) FROM growth_task_attempts WHERE member_id = :id AND passed = 1 AND voided_at IS NULL');
+            $st->execute([':id' => $id]);
+            $out['steps'] += (int)$st->fetchColumn();
+        } catch (PDOException $e) {
+        }
+    }
     // 外見・習慣のチェックを続けている週の数
     $out['habit_streak'] = 0;
     try {

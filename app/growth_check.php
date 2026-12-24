@@ -115,9 +115,9 @@ app_head($kind === 'baseline' ? '最初の場面チェック' : '伸びを確か
 <?php $n = 0; foreach ($rows as $r): $it = $items[$r['item_id']] ?? null; if (!$it) continue; $n++; ?>
     <div class="panel">
         <div class="scene"><?= $n ?>. <?= h($it['scene']) ?></div>
-<?php foreach ($r['order'] as $oi): if (!isset($it['options'][$oi])) continue; ?>
+<?php foreach ($r['order'] as $pos => $oi): if (!isset($it['options'][$oi])) continue; ?>
         <label class="check">
-            <input type="radio" name="c[<?= h($r['item_id']) ?>]" value="<?= (int)$oi ?>" <?= (($prefill_c[$r['item_id']] ?? '') === (string)$oi) ? 'checked' : '' ?>>
+            <input type="radio" name="c[<?= h($r['item_id']) ?>]" value="<?= (int)$pos ?>" <?= (($prefill_c[$r['item_id']] ?? '') === (string)$pos) ? 'checked' : '' ?>>
             <span><?= h($it['options'][$oi][0]) ?></span>
         </label>
 <?php endforeach; ?>

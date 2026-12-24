@@ -335,7 +335,10 @@ function growth_save_answers(PDO $pdo, int $mid, int $sid, array $choices)
     foreach ($rows as &$r) {
         $id = (string)$r['item_id'];
         if (!isset($choices[$id]) || !is_numeric($choices[$id])) return 'まだ答えていない問題があります。すべて選んでから送ってください。';
-        $ch = (int)$choices[$id];
+        // 画面から届くのは「上から何番目か」。出した順（option_order）で元の選択肢に戻す（値から良い答えが分からないように）
+        $pos = (int)$choices[$id];
+        if (!isset($r['order'][$pos])) return '選択肢が正しくありません。もう一度お試しください。';
+        $ch = (int)$r['order'][$pos];
         if (!isset($items[$id]['options'][$ch])) return '選択肢が正しくありません。もう一度お試しください。';
         $r['item_score'] = $items[$id]['options'][$ch][1];
         $r['choice'] = $ch;
