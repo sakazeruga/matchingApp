@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS growth_task_attempts (
     feedback     VARCHAR(400) NOT NULL DEFAULT '',
     safety_flag  TINYINT(1) NOT NULL DEFAULT 0,
     counted_week CHAR(8) NULL,
-    created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     voided_at    DATETIME NULL,
     PRIMARY KEY (id),
     KEY idx_gta_member (member_id, unit_id),

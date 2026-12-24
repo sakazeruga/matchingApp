@@ -371,6 +371,11 @@ function growth_copy_baseline(PDO $pdo, int $mid): array
  */
 function growth_complete_baseline(PDO $pdo, int $mid, int $sid, array $choices): ?string
 {
+    // 呼び出し側でも確かめているが、ここでも「本人の、途中の、基準のスナップショット」だけを受け付ける（他人の id・終えたものは触れない）
+    $chk = $pdo->prepare("SELECT id FROM growth_snapshots WHERE id = :id AND member_id = :m AND kind = 'baseline' AND completed_at IS NULL AND voided_at IS NULL");
+    $chk->execute([':id' => $sid, ':m' => $mid]);
+    if (!$chk->fetchColumn()) return 'この場面チェックは、すでに終わったか、無効になりました。';
+    if (growth_baseline($pdo, $mid)) return '最初の場面チェックは、すでに終わっています。';
     $pdo->beginTransaction();
     try {
         $rows = growth_save_answers($pdo, $mid, $sid, $choices);
@@ -730,6 +735,7 @@ function growth_submit_task(PDO $pdo, int $mid, array $unit, string $answer): ar
 {
     $ng = fn(string $m): array => ['ok' => false, 'msg' => $m, 'result' => null];
     $answer = trim($answer);
+    if (!mb_check_encoding($answer, 'UTF-8')) return $ng('文字が正しく読み取れませんでした。もう一度、書き直してください。');   // AI にも DB にも、壊れた文字は渡さない
     $prog = growth_progress($pdo, $mid)[$unit['id']] ?? null;
     if (!$prog || !in_array($prog['status'], ['assigned', 'read', 'passed'], true)) return $ng('この課題は、いまは書けません。');
     if ($prog['status'] === 'passed') return $ng('この課題は、すでに終えています。');
@@ -766,12 +772,13 @@ function growth_submit_task(PDO $pdo, int $mid, array $unit, string $answer): ar
             if (growth_week_slot_free((int)$c->fetchColumn())) $counted = $week;   // まとめ打ち対策：許容に数えるのは、1週に最大2つ
         }
         $pdo->prepare(
-            'INSERT INTO growth_task_attempts (member_id, unit_id, answer, answer_hash, rubric_json, rubric_score, passed, feedback, safety_flag, counted_week)
-             VALUES (:m, :u, :a, :h, :rj, :rs, :p, :f, :sf, :cw)'
+            'INSERT INTO growth_task_attempts (member_id, unit_id, answer, answer_hash, rubric_json, rubric_score, passed, feedback, safety_flag, counted_week, created_at)
+             VALUES (:m, :u, :a, :h, :rj, :rs, :p, :f, :sf, :cw, :ca)'
         )->execute([
             ':m' => $mid, ':u' => $unit['id'], ':a' => $answer, ':h' => $hash, ':rj' => json_encode($r['rubric']),
             ':rs' => count(array_filter($r['rubric'])), ':p' => $r['passed'] ? 1 : 0, ':f' => $r['feedback'],
             ':sf' => $r['safety'] ? 1 : 0, ':cw' => $counted,
+            ':ca' => growth_now(),   // 回数を数える側（PHP の時刻）と同じ時計で書く（DB の既定時刻に頼らない）
         ]);
         if ($r['passed']) {
             $pdo->prepare("UPDATE growth_unit_progress SET status = 'passed', passed_at = :t WHERE member_id = :m AND unit_id = :u AND status = 'read'")

@@ -10,7 +10,13 @@ $mid = (int)$me['applicant_id'];
 if (!growth_active($pdo)) { header('Location: growth.php'); exit; }
 
 $female = ($me['gender'] ?? '') === 'female';
-$base   = growth_baseline($pdo, $mid);
+try {
+    $base = growth_baseline($pdo, $mid);
+} catch (Throwable $e) {
+    error_log('growth_check: ' . $e->getMessage());
+    app_set_flash(false, 'うまく開けませんでした。しばらくしてから、もう一度お試しください。');
+    header('Location: growth.php'); exit;
+}
 $kind   = $base ? 'retest' : 'baseline';
 $error  = null;
 $prefill_c = []; $prefill_s = [];
